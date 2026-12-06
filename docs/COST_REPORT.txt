@@ -1,0 +1,32 @@
+Meowth v1.0.1 - cost report
+Run id: chat-20261111-meowth-1.0.1
+
+API cost: $0.00
+Patch built in a Claude chat session on the owner's Claude subscription (Builder and Reviewer seats,
+separate contexts). No Triumvirate run, no API keys used.
+
+------------------------------------------------------------------------------------------
+
+Meowth v1.0.0 - cost report
+Run id: chat-20261109-meowth-1.0.0
+
+API cost: $0.00
+Built in a Claude chat session on the owner's Claude subscription. No Triumvirate run, no API keys used,
+no paid data. Price history: Yahoo Finance via yfinance (free), downloaded 2026-11-09.
+
+Seats (all Claude, separate contexts):
+  Orchestrator  planning, contract, dispositions, verification runs, release
+  Verifier      wrote the visible and hidden test suites from the contract only
+  Builder       wrote the code; never saw the hidden suite
+  Reviewer      three review rounds, findings only; never edited code
+Approximate model usage reported by the seats: Builder 1.6M tokens, Verifier 0.5M, Reviewer 1.6M
+(subscription usage, not billed per token).
+
+1.1.0 (chat-20261112-meowth-1.1.0)
+Build: $0 API cost (chat seats on the owner's Claude subscription).
+Running cost of chat (Claude Sonnet, $2 / $10 per million tokens): about 20-25 calls a day at about
+$0.004-0.005 each, roughly $2.50-3.50 a month; hard cap chat_monthly_cap_usd = $5.00 per UTC month
+(can end above it by at most one call), at most 60 calls a day. Failed tries that may have been billed
+are counted with a high estimate. Backstop: a monthly spend limit in the Anthropic Console.
+Seats: Verifier (3 sessions, tests from the contract only), Builder (3 sessions; never saw the hidden
+suite), Reviewer (coverage check, code review, 2 resolution checks/final review), spec checkers (2).

@@ -1,0 +1,227 @@
+diff -ruN -x __pycache__ m170/meowth/__init__.py m171/meowth/__init__.py
+--- m170/meowth/__init__.py	2026-11-21 21:40:39.345804359 -0800
++++ m171/meowth/__init__.py	2026-11-21 22:47:01.220292320 -0800
+@@ -1,6 +1,6 @@
+ """Meowth: a rules-based index-fund trading agent with hard limits enforced in code."""
+ 
+-__version__ = "1.7.0"
++__version__ = "1.7.1"
+ 
+ from . import cli as _cli  # noqa: E402  (needs __version__ defined first)
+ 
+diff -ruN -x __pycache__ m170/meowth/engine.py m171/meowth/engine.py
+--- m170/meowth/engine.py	2026-11-21 21:41:16.729902517 -0800
++++ m171/meowth/engine.py	2026-11-21 22:47:01.227255484 -0800
+@@ -157,6 +157,9 @@
+         self._applied_cfg: Config | None = None
+         # 1.7.0: what Meowth chose for itself with Zapp (partners.py), set by the runner. It lies on top of the
+         # owner's settings for a whole month's rebalance at a time (see _partnered); money limits only ever lower.
++        # 1.7.1: the broker's buying power at its last good read, with the time: (usd, time.time()). Every read
++        # of it anywhere in Meowth refreshes this, and the loop reads it once a minute (watch_buying_power).
++        self.buying_power_seen: tuple[float, float] | None = None
+         self.partner_values: dict[str, Any] = {}
+         self._partner_month: str | None = None
+         self._partner_frozen: dict[str, Any] = {}
+@@ -1146,6 +1149,7 @@
+         except Exception as exc:
+             log.warning("Buying power could not be read before a buy: %s", exc)
+             return cash, notional
++        self._note_buying_power(power)
+         if not math.isfinite(power) or power < 0 or power + CASH_TOLERANCE_USD >= cash:
+             return cash, notional
+         self._line_once(
+@@ -1183,6 +1187,45 @@
+             self._owner_cfg, self._applied_cfg, self.cfg = owner, partnered, partnered
+         self.money_limit_source, self.money_limit_note = "fixed", note
+ 
++    # ------------------------------------------------------------------ 1.7.1: buying power, always current
++
++    def _note_buying_power(self, power: Any) -> None:
++        """Remember a good read of the broker's buying power with the time it was made."""
++        try:
++            value = float(power)
++        except (TypeError, ValueError):
++            return
++        if math.isfinite(value) and value >= 0:
++            self.buying_power_seen = (value, time.time())
++
++    def watch_buying_power(self) -> float | None:
++        """Live mode: read the broker's buying power now (a read-only call) and remember it. None when not
++        live, in a dry run, or when it could not be read (the last good read then keeps its older time)."""
++        if self.is_dry_run() or not self._is_live_now():
++            return None
++        read = getattr(self.broker, "buying_power_usd", None)
++        if not callable(read):
++            return None
++        with self._trade_lock:
++            try:
++                power = float(read())
++            except Exception as exc:
++                log.warning("Buying power could not be read: %s", exc)
++                return None
++        if not math.isfinite(power) or power < 0:
++            return None
++        self._note_buying_power(power)
++        return power
++
++    def buying_power_now(self, max_age_seconds: float = 180.0) -> tuple[float | None, float | None]:
++        """(the broker's buying power, how many seconds ago it was read); (None, age or None) when the last
++        good read is older than max_age_seconds or there is none."""
++        seen = self.buying_power_seen
++        if seen is None:
++            return None, None
++        age = max(0.0, time.time() - seen[1])
++        return (seen[0] if age <= max_age_seconds else None), age
++
+     # ------------------------------------------------------------------ 1.7.0: the partners' own layer
+ 
+     def freeze_partner_values(self, month: str) -> None:
+@@ -1260,6 +1303,7 @@
+         except Exception as exc:
+             log.warning("Buying power could not be read for the pot: %s", exc)
+             power = float("nan")
++        self._note_buying_power(power)
+         if not math.isfinite(power) or power < 0:
+             return self._fixed_money_limit("the broker's buying power could not be read: pot_cap_usd applies")
+         invested = 0.0
+@@ -1940,6 +1984,7 @@
+                 return None
+             if buying_power is None or not math.isfinite(buying_power) or buying_power < 0:
+                 return None
++            self._note_buying_power(buying_power)
+             difference = round(buying_power - self.ledger.cash_usd(), 2)
+             if abs(difference) < 0.01:
+                 return 0.0
+diff -ruN -x __pycache__ m170/meowth/partner_side.py m171/meowth/partner_side.py
+--- m170/meowth/partner_side.py	2026-11-21 21:43:11.750208536 -0800
++++ m171/meowth/partner_side.py	2026-11-21 22:47:01.232064657 -0800
+@@ -11,6 +11,7 @@
+ from __future__ import annotations
+ 
+ import logging
++import time
+ from pathlib import Path
+ from typing import Any, Callable
+ 
+@@ -28,9 +29,40 @@
+ ANSWER_TOKENS = 1400
+ 
+ 
+-def knobs(engine: Any) -> dict[str, dict]:
+-    """Every setting Meowth may hold, with the value chosen now (in force from the next monthly rebalance)."""
++def current_pot(runtime: Any) -> tuple[float, str]:
++    """(the pot the next rebalance would start from, where that figure comes from). With pot_source
++    "buying_power" in live mode that is the money really in Meowth's own account: the broker's buying power
++    (read within the last three minutes) plus what Meowth holds. Otherwise the owner's fixed pot_cap_usd."""
++    engine = runtime.engine
++    owner = engine.owner_cfg()
++    fixed = float(owner.pot_cap_usd)
++    if owner.pot_source != "buying_power":
++        return fixed, "fixed by Jacob (pot_cap_usd)"
++    reader = getattr(engine, "buying_power_now", None)
++    power = reader()[0] if callable(reader) else None
++    if power is None:
++        return fixed, "Jacob's fallback figure: the account's buying power has not been read in the last 3 minutes"
++    try:
++        invested = float(runtime.chat_status()["invested_usd"])
++    except Exception:
++        invested = 0.0
++    capital = round(power + invested, 2)
++    try:
++        from . import fleet_allocation
++
++        limit, _note = fleet_allocation.limit_for("Meowth", capital, time.time(), getattr(engine, "allocation_folder", None))
++        if limit is not None:
++            capital = round(min(capital, float(limit)), 2)
++    except Exception:
++        pass
++    return capital, "all the money in Meowth's own account (buying power + holdings)"
++
++
++def knobs(engine: Any, pot: float | None = None) -> dict[str, dict]:
++    """Every setting Meowth may hold, with the value chosen now (in force from the next monthly rebalance).
++    `pot`: the pot in force now (current_pot); None = the owner's pot_cap_usd."""
+     owner = engine.owner_cfg()
++    pot_max = float(owner.pot_cap_usd) if pot is None else float(pot)
+     chosen = engine.partner_values or {}
+     out: dict[str, dict] = {
+         "top_n": {"type": "int", "group": "strategy", "min": 1, "max": min(5, len(owner.allowlist)),
+@@ -48,8 +80,8 @@
+         out["core_weight"] = {"type": "float", "group": "strategy", "min": 0.0, "max": 1.0,
+                               "value": chosen.get("core_weight", owner.core_weight),
+                               "what": f"share of the pot always held in {owner.core_symbol}, whatever the ranking says"}
+-    out["work_pot_usd"] = {"type": "float", "group": "limits", "min": 0.0, "max": float(owner.pot_cap_usd),
+-                           "value": chosen.get("work_pot_usd", float(owner.pot_cap_usd)),
++    out["work_pot_usd"] = {"type": "float", "group": "limits", "min": 0.0, "max": pot_max,
++                           "value": min(pot_max, float(chosen.get("work_pot_usd", pot_max))),
+                            "what": "most dollars invested (never above Jacob's pot or what the account holds)"}
+     out["work_max_order_usd"] = {"type": "float", "group": "limits", "min": 5.0, "max": float(owner.max_order_usd),
+                                  "value": chosen.get("work_max_order_usd", float(owner.max_order_usd)),
+@@ -64,14 +96,20 @@
+     """What Meowth shows Zapp: trading facts only, no keys and no account number."""
+     status = runtime.chat_status()
+     owner = runtime.engine.owner_cfg()
++    reader = getattr(runtime.engine, "buying_power_now", None)
++    power, age = reader() if callable(reader) else (None, None)
++    pot, pot_from = current_pot(runtime)
+     return {
+         "what": "ten US-listed index funds on Robinhood, monthly momentum with a trend filter, rebalanced once a month",
+         "version": __version__,
+         "mode": status["mode"] + (" (paused)" if status.get("live_paused") else ""),
+         "not_trading_because": status.get("trading_paused") or None,
++        # 1.7.1: the broker's own figure, read once a minute; None = no good read in the last 3 minutes
++        "buying_power_usd": None if power is None else round(power, 2),
++        "buying_power_read_seconds_ago": None if age is None else int(age),
+         "cash_usd": round(status["cash_usd"], 2), "invested_usd": round(status["invested_usd"], 2),
+         "equity_usd": round(status["equity_usd"], 2), "lifetime_income_usd": round(status["lifetime_income_usd"], 2),
+-        "jacobs_limits": {"pot_usd": float(owner.pot_cap_usd), "pot_source": owner.pot_source,
++        "jacobs_limits": {"pot_usd_now": pot, "pot_is": pot_from,
+                           "max_order_usd": float(owner.max_order_usd),
+                           "max_orders_per_day": int(owner.max_orders_per_day)},
+         "funds_allowed": list(owner.allowlist),
+@@ -136,5 +174,6 @@
+         else:
+             log.info("Partner note (no Discord): %s", text[:300])
+ 
+-    return partners.Partner("Meowth", VOICE, call, lambda: knobs(engine), apply, lambda: desk(runtime), say,
++    return partners.Partner("Meowth", VOICE, call, lambda: knobs(engine, current_pot(runtime)[0]), apply,
++                            lambda: desk(runtime), say,
+                             folder=folder, log=log)
+diff -ruN -x __pycache__ m170/meowth/runner.py m171/meowth/runner.py
+--- m170/meowth/runner.py	2026-11-21 21:41:16.731115971 -0800
++++ m171/meowth/runner.py	2026-11-21 22:47:01.229271816 -0800
+@@ -48,6 +48,7 @@
+ SHUTDOWN_FILE = "SHUTDOWN"
+ STOPPED_ON_PURPOSE_FILE = "stopped_on_purpose"  # 1.4.0, in data/: left by a polite stop so the watchdog stays out
+ TICK_SECONDS = 5.0
++POWER_WATCH_SECONDS = 60.0  # 1.7.1: how often the broker's buying power is read in live mode
+ HEARTBEAT_SECONDS = 30.0  # the contract asks for one at least every 60 seconds
+ TICK_STALL_SECONDS = 600.0  # 1.4.0: no finished tick for this long = the loop hangs; the heartbeat is held back
+ WATCHDOG_STALE_SECONDS = 900.0  # 1.4.0: the watchdog command treats a heartbeat older than this as "not running"
+@@ -266,6 +267,8 @@
+         self._backup_day: str | None = None
+         self._last_sync = 0.0
+         self._last_reconcile = 0.0
++        self._last_power = 0.0  # 1.7.1: the once-a-minute read of the broker's buying power
++        self._last_power_sync = 0.0
+         self._generation: int | None = None
+         self._lines: dict[str, str] = {}
+         self._notices: dict[str, str] = {}
+@@ -559,6 +562,17 @@
+         if mono - self._last_sync >= (SLOW_GAP_SECONDS + QUIET_GAP_SECONDS if self._slow else 300.0):
+             self._last_sync = mono
+             engine.sync_live_cash()  # checks the books first; records nothing while anything is open or unclear
++        # 1.7.1: the broker's buying power is read once a minute, so what Meowth shows and plans with is never
++        # older than that. When it differs from the books, the books are brought in line at once (at most
++        # every two minutes) instead of at the next five-minute sync.
++        if mono - self._last_power >= POWER_WATCH_SECONDS:
++            self._last_power = mono
++            power = engine.watch_buying_power()
++            if (power is not None and abs(power - self.runtime.ledger.cash_usd()) >= 0.01
++                    and mono - self._last_power_sync >= 2 * POWER_WATCH_SECONDS):
++                self._last_power_sync = mono
++                self._last_sync = mono
++                engine.sync_live_cash()
+ 
+     def requests(self, now: datetime) -> None:
+         """Carry out trading requests left by the one-off commands."""

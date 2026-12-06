@@ -1,0 +1,23 @@
+# Secrets and private data: never committed
+.env
+*.env
+!.env.example
+data/
+logs/
+backups/
+_backup_before_claude/
+.venv/
+__pycache__/
+.pytest_cache/
+LIVE_OK
+NEEDS_ATTENTION
+SHUTDOWN
+HALT
+*.token
+mcp_auth.json
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.zip

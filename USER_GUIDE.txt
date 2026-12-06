@@ -1,0 +1,871 @@
+﻿==============================================================================
+                             MEOWTH - USER GUIDE
+                                Version 1.9.0
+   Built in a Claude chat with the Triumvirate scheme on November 10, 2026
+               (1.0.1: Windows test fix, November 11, 2026)
+     (1.1.0: chat in Discord and fleet membership, November 2026)
+   (1.3.0: desktop window, hands-free ceiling, shared chat budget)
+          (1.3.1: the Robinhood sign-in works, November 19, 2026)
+       (1.3.2: Robinhood's buying power is read, November 19, 2026)
+   (1.4.0: halt switch, first-order check, watchdog, November 19, 2026)
+     (1.5.0: the pot as a share of buying power, November 20, 2026)
+   (1.5.1: each bot uses all of its own account, November 20, 2026)
+     (1.6.0: trading outside regular hours, November 21, 2026)
+        (1.6.1: large buys go out in pieces, November 21, 2026)
+==============================================================================
+
+This is not financial advice. Trading can lose money. Meowth starts in
+PRACTICE mode with pretend money. It cannot trade real money until you do
+four separate things yourself (section 7).
+
+
+==============================================================================
+1. WHAT MEOWTH DOES
+==============================================================================
+
+Meowth is a small trading agent for your PC. It follows one fixed, published
+rule and never improvises:
+
+  Once a month it looks at ten big index funds (SPY, QQQ, IWM, EFA, EEM,
+  TLT, IEF, GLD, DBC, VNQ). It scores each by its average gain over the
+  last 1, 3, 6 and 12 months and picks the top three. Each of the three
+  gets one third of the pot, but only if its price is above its own
+  10-month average. Otherwise that third waits in cash.
+
+That is about three changes of holdings a year. It never borrows, never
+trades options or crypto, never reacts to news, and never buys anything
+outside the ten funds.
+
+What you get:
+  - A dashboard in your browser: lifetime income, funds available, money at
+    work, positions, open orders, an activity log, summaries for any dates,
+    and three line charts against simply holding the S&P 500.
+  - Approve / Deny for every order, on the dashboard or on your iPhone
+    through Discord (once you set Discord up).
+  - A Stop button, and a two-step Liquidate for one fund or everything.
+  - Hard money limits enforced in code: $300 pot cap, $150 per order, 10
+    orders a day, only the ten funds.
+  - An honest ledger. Deposits never count as income.
+  - Self-improvement by suggestion only. If Meowth trails its benchmark for
+    months it writes a suggestion file. It never changes its own rules,
+    limits or code.
+  - New in 1.1.0: chat on Discord in #meowth and #break_room, typed
+    commands such as !status and !stop, and answers to Claudia's
+    certification requests (section 11). The chat never trades.
+
+What it does NOT do:
+  - Rent out your graphics card, share bandwidth or mine (not worth it on
+    this PC; see the planning notes).
+  - Move money to or from a bank. Robinhood's agent tools do not allow it.
+  - Control Zapp or any other agent (it only talks with them in
+    #break_room).
+  - Promise profit. See section 8 for honest numbers.
+
+
+==============================================================================
+2. WHERE THE FILES ARE
+==============================================================================
+
+Two folders, side by side:
+
+  C:\AI Agent\Meowth\            HOME: your settings and data
+      start_meowth.bat           start Meowth
+      open_dashboard.bat         open the dashboard in your browser
+      restart_meowth.bat         restart after changing settings
+      CURRENT                    one line: which code folder to run
+      config.toml                your settings (made on first start)
+      data\  logs\  proposals\   ledger, logs, Meowth's suggestions
+      health.json                heartbeat (made while running)
+
+  C:\AI Agent\Meowth_v1.1.0\     CODE: the program, version 1.1.0
+      setup_and_test.bat         one-click setup and self-test
+      meowth\  tests\  evals\    program, checks, hidden checks
+      docs\                      contract, reviews, test records, research
+      README.md                  the detailed manual
+
+  C:\AI Agent\Guides\Meowth_v1.1.0_User_Guide.txt        this guide
+  C:\AI Agent\backups\Meowth\Meowth_v1.1.0_<date>.zip    zipped backup
+
+A later version will arrive as a new folder (for example Meowth_v1.2.0) with
+its own zipped backup, and CURRENT will name it. Your home folder, settings
+and ledger stay where they are.
+
+
+==============================================================================
+3. WHAT YOU NEED BEFORE STARTING
+==============================================================================
+
+For practice mode: nothing but Python, which you already have (3.15).
+
+Optional, later:
+  - Discord approvals on your iPhone: a Discord bot of your own (section 6).
+  - Real prices in practice mode, and live trading: a Robinhood sign-in that
+    you do yourself in your browser (sections 5 and 7).
+
+Keep the PC awake on trading mornings. Meowth can only rebalance while it is
+running between 7:00 and 12:30 your time (10:00 to 15:30 New York) on a
+trading day. If the PC slept, Meowth catches up on the next trading day of
+the same month and tells you.
+
+
+==============================================================================
+4. FIRST-TIME STARTUP (step by step)
+==============================================================================
+
+1. Open C:\AI Agent\Meowth_v1.1.0 in File Explorer and double-click
+   setup_and_test.bat. It builds a private Python environment (.venv),
+   installs what Meowth needs, and runs every check in dry-run mode. At the
+   end it says plainly whether the tests passed. This takes a few minutes.
+   If it says tests failed, stop and show the window to Claude.
+
+2. Open C:\AI Agent\Meowth and double-click start_meowth.bat. A window opens
+   and stays open; that window IS Meowth. It should say:
+       Meowth 1.1.0 running in practice mode.
+   The first start creates config.toml and gives practice mode $300 of
+   pretend money.
+
+3. Double-click open_dashboard.bat. Your browser opens the dashboard. The
+   badge at the top reads PRACTICE.
+
+4. On a trading morning (weekdays, 7:00 to 12:30 your time) Meowth plans
+   its month within a few minutes and three orders appear under "Waiting
+   for your approval". Press Approve or Deny on each. Outside those hours
+   nothing appears by itself; that is normal. Orders you approve are sent
+   in the next trading window, in practice mode too, so a yes given in the
+   evening shows up as a position the next trading morning.
+
+5. To stop Meowth: press Ctrl+C in its window, or just close the window.
+   To start it again: start_meowth.bat.
+
+Emergency stop at any time: press "Stop buying" on the dashboard, or create
+an empty file named STOP in C:\AI Agent\Meowth. Delete the file (or press
+Resume) to carry on. Stop blocks buying; selling still works.
+
+
+==============================================================================
+5. USING IT
+==============================================================================
+
+Day to day you only need the dashboard.
+
+  Lifetime income     realized profit and loss plus dividends. Deposits
+                      never count.
+  Funds available     cash Meowth holds and has not invested.
+  Money at work       what is invested right now.
+  Not yet realized    gain or loss on what it still holds.
+  Waiting for your    orders that need your yes. Each says until when your
+  approval            yes is good. A yes in the evening is used the next
+                      trading morning.
+  Open orders         orders sent and not yet finished.
+  Summary             pick two dates, press "Summarize these dates".
+  Over time           three line charts: equity, lifetime income, and the
+                      S&P 500 benchmark (the same deposits simply held in
+                      SPY). 30 days / 90 days / 1 year / All.
+  Stop buying         kill switch for buys.
+  Liquidate           sell one fund or everything. It asks twice. After a
+                      liquidation Meowth buys nothing more by itself that
+                      month.
+
+About practice prices. Out of the box, practice mode uses a FROZEN price
+sample that ends in October 2026. The dashboard says so. On frozen prices
+the charts stay flat: it shows you how Meowth works, not how the rule
+performs. To practice with real prices, see "Practice with real prices" in
+README.md (it needs your own Robinhood sign-in, read-only, no account
+number, no order tools).
+
+Commands, if you want them. Open a command window in
+C:\AI Agent\Meowth_v1.1.0 (click the address bar in File Explorer, type cmd,
+press Enter), then:
+
+  .venv\Scripts\python.exe -m meowth status --home "C:\AI Agent\Meowth"
+  .venv\Scripts\python.exe -m meowth rebalance --home "C:\AI Agent\Meowth" --dry-run
+  .venv\Scripts\python.exe -m meowth rebalance --home "C:\AI Agent\Meowth"
+  .venv\Scripts\python.exe -m meowth orders --home "C:\AI Agent\Meowth"
+  .venv\Scripts\python.exe -m meowth doctor --home "C:\AI Agent\Meowth"
+  .venv\Scripts\python.exe -m meowth.backtest
+
+status shows the numbers. rebalance --dry-run shows what Meowth would do
+and trades nothing. rebalance asks for this month's orders now, at any
+hour (they still go out in the next trading window). orders lists open
+orders. doctor checks the installation. The backtest replays the rule on
+2003 to 2026 prices.
+
+The index core dial. In config.toml, core_weight is the share of the pot
+that simply holds the S&P 500 fund (SPY) for good. It ships at 0.0 (off).
+To use 50%, set BOTH of these, then run restart_meowth.bat:
+       core_weight = 0.5
+       max_order_usd = 200.0
+(With 100%: core_weight = 1.0 and max_order_usd = 300.0.) Meowth tells you
+in plain words if two settings cannot work together. Section 8 shows what
+the dial did in the past.
+
+
+==============================================================================
+6. APPROVALS ON YOUR IPHONE (optional)
+==============================================================================
+
+Meowth can post each order to a Discord channel with Approve and Deny
+buttons that only you can press. You set this up yourself:
+
+1. Go to https://discord.com/developers/applications, create a new
+   application named Meowth, open "Bot", press "Reset Token" and copy the
+   token. Invite the bot to your own server.
+2. In Discord, right-click the channel Meowth should use > Copy Channel ID.
+   Right-click your own name > Copy User ID. (Turn on Developer Mode in
+   Discord's Advanced settings if you do not see these.)
+3. In C:\AI Agent\Meowth, copy .env.example to a new file named .env and
+   fill in the three Discord lines. Never share this file.
+4. In a command window in C:\AI Agent\Meowth_v1.1.0 run:
+       .venv\Scripts\python.exe -m pip install discord.py
+5. Run restart_meowth.bat.
+
+Without Discord everything still works on the dashboard. From 1.1.0 the
+same bot can also chat; that needs one more switch in the Discord Developer
+Portal (Message Content Intent, see section 11).
+
+
+==============================================================================
+7. GOING LIVE WITH REAL MONEY (later, and only if you choose to)
+==============================================================================
+
+Version 1.1.0 is released for PRACTICE use and for a SUPERVISED first live
+run. It is not released for unattended live trading yet. The reason is
+simple and honest: the part that talks to Robinhood could not be tried
+against the real service while Meowth was being built. It is written to
+refuse rather than guess, but it is unproven.
+
+Live trading needs all of these, and each one is yours to do:
+
+1. A dedicated Robinhood agent account holding no more than the pot cap.
+   Meowth can read your other accounts' names but can only trade in that
+   one account.
+2. A passed check:  doctor --home "C:\AI Agent\Meowth" --broker
+   You sign in to Robinhood in your browser. The check only reads; it
+   prints PASS or FAIL for seven things. Live mode will not start until
+   every line says PASS.
+3. mode = "live" in config.toml.
+4. An empty file named LIVE_OK in C:\AI Agent\Meowth.
+
+Then watch the first monthly run yourself with the dashboard and the
+Robinhood app both open. README.md has the exact steps ("Going live, step
+by step") and a checklist of what you might see ("First live run:
+shake-down checklist"). If Meowth's books and Robinhood ever disagree,
+Meowth stops buying, writes a file named NEEDS_ATTENTION and tells you what
+to do.
+
+Claude will not sign in to Robinhood, enter passwords, move money or place
+trades for you. Those steps stay with you.
+
+
+==============================================================================
+8. HONEST NUMBERS
+==============================================================================
+
+Past results. They do not predict the future.
+
+The rule was chosen on 2005-2022 prices only, then checked on the last four
+years, which were kept aside (daily prices, 5 basis points cost per trade):
+
+                              2005-2022            Nov 2022 - Oct 2026
+                          per year  worst drop    per year  worst drop
+  Meowth's rule             9.8%      -25%          14.3%     -13%
+  Just hold the S&P 500     8.8%      -55%          19.9%     -19%
+
+  - In the last four years nothing beat simply holding the S&P 500.
+  - Across every 5-year stretch since 2005, the rule beat the S&P 500 in
+    only 31% of them. Its strength is long crashes: in 2008 it made +9.6%
+    while the S&P 500 lost 36.8%.
+  - So it is insurance: a smoother ride that usually lags in good years.
+
+The index core dial (section 5), same history:
+
+  Index core    2005-2022 per year / worst drop    last 4 years   $300 became
+     0%               9.8% / -25%                     14.3%          $512
+    50%               9.8% / -30%                     17.3%          $566
+   100%               8.8% / -55%                     19.9%          $618
+
+Meowth's own built-in backtest (python -m meowth.backtest) reports 11.6% a
+year, worst drop -17%, Sharpe 0.84 for 2004-2026. It looks better than the
+table above because it uses month-end prices only, which hides drops inside
+a month. Trust the table above more.
+
+With a $300 pot, a good year is roughly $30 to $45. "$100 in the first
+month" is not a realistic goal at this size, and Meowth does not chase it.
+
+The full research, with sources, is in
+C:\AI Agent\Meowth_v1.1.0\docs\STRATEGY_RESEARCH.md.
+
+
+==============================================================================
+9. HOW IT WAS BUILT, AND WHAT IS NOT PROVEN
+==============================================================================
+
+Meowth was built in a Claude chat on your Claude subscription (API cost
+$0.00) with the seven-stage Triumvirate scheme. Separate Claude seats, each
+in its own fresh context, wrote the contract tests, wrote the code, and
+reviewed it. The reviewer never wrote code; the builder never saw the hidden
+tests. Honest limit: every seat is Claude. The independence comes from
+separate contexts, not from three different companies' models.
+
+What was checked:
+  - 605 visible checks and 520 hidden checks pass, twice, with all network
+    access blocked. The locked tests were never edited.
+  - Four independent review rounds. Round one found 5 serious problems,
+    all in the real-money path; round two found 1 more; all were fixed and
+    re-checked. The reviewer's final verdict: practice mode yes; a
+    supervised first live run yes; unattended live trading not yet. The
+    records are in docs\REVIEW.md.
+  - The backtest meets its targets.
+
+1.1.0 added the chat. Its parts (the voice, the spending cap, the
+commands, certification answers, the shared #break_room rules) were tested
+with a fake Discord and a fake model, offline. The real Discord chat and the
+real Anthropic connection were never run while it was built.
+
+What is NOT proven yet:
+  - Windows and Python 3.15. Everything above ran on Linux with Python
+    3.13. setup_and_test.bat on your PC is the real proof (step 1).
+  - The .bat files were read line by line but never run.
+  - The Robinhood connection, Discord buttons, and reconnecting after a
+    lost connection were never run against the real services.
+
+
+==============================================================================
+10. IF SOMETHING GOES WRONG, AND IMPROVING LATER
+==============================================================================
+
+  - The Meowth window shows an error and stays open: it names the file to
+    fix. Details are in C:\AI Agent\Meowth\logs\meowth.log.
+  - "Meowth is already running": one copy per home folder. Use
+    restart_meowth.bat.
+  - The dashboard will not open: Meowth must be running first; then use
+    open_dashboard.bat (it carries the access key for you).
+  - Meowth says "chat is paused" in #meowth: the month's chat money or the
+    day's chat calls are used up, the API key is missing, or the model did
+    not answer. doctor says which ("chat: off (...)"). Trading, approvals
+    and the typed commands still work.
+  - Meowth does not react to messages at all: Message Content Intent is
+    probably off for Meowth's bot (section 11, step 4). doctor and
+    logs\meowth.log say so.
+  - Anything else: tell Claude what the window or the dashboard says.
+
+To change the strategy or add features, ask Claude in a chat, or put the
+change through Claudia's pipeline: Meowth has been registered with Claudia
+since 1.0.1 (its version and the source of its measurements are updated
+there at each release). Meowth's own suggestions appear as files in
+C:\AI Agent\Meowth\proposals. At most one strategy change per quarter is the
+rule of thumb, because faster "improvement" on market data is mostly noise.
+
+
+==============================================================================
+11. CHAT IN DISCORD (new in 1.1.0, optional)
+==============================================================================
+
+What it is. Meowth now talks. In #meowth it answers you; in #break_room it
+chats with you, Zapp, NineS and Key under the fleet's shared rules, and it
+answers Claudia's certification requests. It speaks as a hardened Wall
+Street trader - a street-smart New York trading-floor cat who calls you
+"boss" - but every number it gives is exact, practice money is always
+called practice (pretend) money, and it never promises profits. Chat is
+flavour and information, not financial advice.
+
+The chat NEVER trades. It cannot buy, sell, approve, deny, stop or change a
+setting. Only these do anything, and only when YOU type them:
+
+  !status (or !health)  mode, cash, invested, equity, lifetime income,
+                        pot cap, stopped, index core
+  !positions            each fund held: shares and value
+  !pending              orders waiting for your buttons
+  !orders               orders at the broker that are not finished
+  !stop                 no new buys (the same as the dashboard's Stop)
+  !resume               buying allowed again
+  !help                 this list
+
+In #meowth just type the command. In #break_room put Meowth's name in
+front, for example:   Meowth !status
+!positions, !pending and !orders start with a "mode:" line, so you always
+see whether the amounts are practice (pretend) or live (real) money.
+The commands need no AI and no API key, so they keep working when chat is
+off because the key is missing or the month's money or the day's calls are
+used up. They do need Meowth to read your Discord messages: if Discord
+refused Message Content Intent (step 4 below), or Meowth's chat could not be
+set up when it started (logs\meowth.log and doctor say so), typed commands
+get no answer - use the dashboard's Stop and Resume buttons then.
+Your typed commands are answered before chat replies that are still waiting
+for the AI. A chat message that waited more than 2 minutes behind slower
+replies is skipped (no AI call, no cost): just ask again.
+Approve and Deny stay on the buttons and the dashboard. If you write
+"stop", "sell" or "approve" in plain words, Meowth tells you which command
+or button to use instead of guessing.
+
+What it costs. Chat uses Claude Sonnet on YOUR Anthropic account (billed
+there, not to your Claude subscription). Meowth counts every reply and
+stops chatting for the rest of the calendar month once it has spent $5.00.
+To change that, edit chat_monthly_cap_usd in config.toml (0 turns chat off)
+and run restart_meowth.bat. A reply costs well under 2 cents; because a
+reply's price is only known after it arrives, a month can end at most one
+reply above the cap. A try that timed out or hit a server error may still be
+billed by Anthropic, so Meowth counts a worst-case estimate for it too.
+Meowth also makes at most 60 chat calls a day. Trading itself uses no AI
+and costs nothing extra.
+Backstop (recommended): in the Anthropic Console
+(https://console.anthropic.com) also set a monthly spend limit for the
+workspace your key belongs to. Then Anthropic itself stops at that limit
+even if something on the PC went wrong.
+
+Setting it up (once):
+1. Phone approvals (section 6) must already work.
+2. Get an Anthropic API key (https://console.anthropic.com > API keys) and
+   save it by double-clicking:
+       C:\AI Agent\Guides\_claude_meowth_save_anthropic_key.bat
+   It puts the key into C:\AI Agent\Meowth\.env for you. Never paste the
+   key into Discord or into a chat.
+3. In C:\AI Agent\Meowth\.env fill in:
+       AGENTS_CHANNEL_ID    the #break_room channel id
+       AGENT_PEERS          the bot ids of all four agents, Meowth included,
+                            for example Zapp=1,NineS=2,Key=3,Meowth=4
+                            (the same line as in the other agents)
+       CLAUDIA_BOT_USER_ID  Claudia's bot id
+4. Turn on Message Content Intent for Meowth's bot: open
+   https://discord.com/developers/applications, click Meowth, click "Bot",
+   switch on "Message Content Intent" under "Privileged Gateway Intents"
+   and press "Save Changes". Without it Meowth cannot read messages; it
+   then keeps the Approve/Deny buttons working without chat, and its log
+   and doctor tell you to switch this on.
+5. Run restart_meowth.bat. Meowth posts "Meowth v1.1.0 up" in #meowth.
+   The doctor command should now say "chat: on".
+
+When chat is off (no key, the month's $5.00 used up, the day's 60 calls
+used, the spending file damaged or not readable right now, or the model not
+answering), Meowth says so once a day in #meowth and
+otherwise stays quiet. Trading, approvals, the typed commands and the
+dashboard work exactly as before. Claudia's certification requests that
+wait on Meowth then go unanswered and expire after 48 hours.
+
+What Meowth remembers. The last 10 messages of your #meowth chat and the
+#break_room log stay in C:\AI Agent\Meowth\data on your PC. The model only
+sees those, Meowth's own safe numbers and the message it answers - never
+your keys, settings or files.
+
+Key and Zapp. All agents share one rules file for #break_room
+(roundtable.py). Meowth has the new revision 2. Until Key and Zapp get it
+in their own updates, they ignore Meowth's posts in #break_room.
+
+==============================================================================
+12. NEW IN 1.3.0: THE WINDOW, HANDS-FREE, AND THE SHARED CHAT BUDGET
+==============================================================================
+
+THE WINDOW. Double-click open_window.bat in the home folder
+(C:\AI Agent\Meowth). A black window with orange and cyan opens:
+
+  Overview    Total value, cash, invested, gains, how many orders wait for
+              you, the hands-free meter, and a chart of Meowth against the
+              same money in the whole market.
+  Holdings    Each fund Meowth holds, its price, value and gain.
+  Approvals   Every order that waits for your yes, with Approve and Deny.
+              A real-money order asks "are you sure" first.
+  Activity    The log of what Meowth did, newest first.
+  Fleet chat  How much of today's shared chat money the bots have used.
+
+Pause buying stops new buys (selling still works); the same button allows
+buying again. Web dashboard opens the browser page, which still has the
+two-step Liquidate. The window itself cannot sell and cannot change a
+setting. Closing it changes nothing: Meowth keeps running. If Meowth is not
+running the window says so and shows a Start Meowth button.
+
+HANDS-FREE. Out of the box Meowth asks you about every order. Two numbers
+in config.toml (home folder) let small orders go out on their own:
+
+  approval_threshold_usd     Orders BELOW this many dollars need no yes.
+                             0 = ask about everything (the shipped value).
+  hands_free_month_cap_usd   The most dollars that may go out without a yes
+                             in one calendar month. Leave the line out and
+                             it is twice the pot. 0 = ask about everything.
+
+Example: threshold 250 and a $300 pot. Each monthly buy of about $100 goes
+out by itself until $600 has gone out that month; after that Meowth asks.
+Orders you approved yourself do not count. The hard limits (pot cap, order
+size, orders per day, the ten funds) apply to every order either way.
+Change the numbers in Notepad, save, then double-click restart_meowth.bat.
+In PRACTICE mode this costs nothing to try. For real money read section 7
+first: unattended live trading is still not released.
+
+THE SHARED CHAT BUDGET. All your bots together may spend at most $2.00 a
+day on chat, and at most $1.50 of that on talking to each other. When the
+day's money is used up they stay quiet until midnight. Typed commands such
+as !stop and !status need no AI and always work. The count is kept in
+C:\AI Agent\fleet\chat_budget.json. To LOWER the cap, create
+C:\AI Agent\fleet\chat_budget_settings.json holding {"daily_cap_usd": 1.0}.
+The cap cannot be raised above $2.00 from that file. Each bot joins the
+budget with its own update; a bot still on an older version is not counted.
+
+ROBINHOOD CONNECTION. The connector is now installed with every new
+version. After each update, double-click
+C:\AI Agent\Guides\_claude_meowth_connect_robinhood.bat once: it checks
+the connection read-only and you sign in in your browser if asked.
+
+==============================================================================
+13. NEW IN 1.4.0: HALT, THE FIRST-ORDER CHECK, AND THE WATCHDOG
+==============================================================================
+
+HALT EVERYTHING. Stop (or !stop, or Pause buying) only blocks new BUYS.
+Halt is stronger: while Meowth is halted it sends NOTHING to the broker.
+No buys, no sells, no liquidation. Orders that are already at the broker
+are NOT cancelled; look at the Robinhood app for those.
+
+  To halt:   the red "Halt everything" button in the Meowth window, or
+             type !halt in #meowth or #break_room. The command must be the
+             START of your message.
+  To lift:   "Lift the halt" in the window, or a message that STARTS with
+             !unhalt. Nobody but you can lift it. If Stop was on, it is
+             still on afterwards.
+
+The halt is a file named HALT in the home folder, so it survives a restart.
+Meowth can also halt ITSELF (see the next part). It then tells you why.
+
+THE FIRST REAL ORDER IS CHECKED. Placing an order was never tried against
+the real Robinhood while Meowth was built. So in LIVE mode, until the first
+real order has been checked:
+  - every order waits for your yes, whatever the hands-free numbers say;
+  - only one order is on its way at a time; the others wait their turn.
+When the first order has filled, Meowth reads Robinhood's own order list
+and checks that there is exactly one such order and that its number is the
+one in Meowth's books. If so it writes data\live_proof.json and tells you;
+from then on your hands-free settings apply. If not, Meowth HALTS itself:
+compare with the Robinhood app before you lift the halt.
+Practice mode is not affected by any of this.
+
+NEVER MORE CASH THAN ROBINHOOD SHOWS. Before a real buy Meowth reads the
+buying power. If Robinhood shows less than Meowth's books, the buy uses the
+lower figure and the activity log says so. If it shows more, nothing
+changes: the books and the pot cap stand.
+
+THE WATCHDOG. Two parts.
+  1. If Meowth hangs, its heartbeat file (health.json) stops being
+     refreshed after 10 minutes, so it no longer looks healthy.
+  2. watchdog_meowth.bat checks once and ends. If Meowth is not running
+     (crash, closed window, power cut) and you did not stop it on purpose,
+     it starts Meowth. It never starts a second copy. If Meowth runs but
+     looks stuck, it only writes that down; close Meowth's window and
+     double-click restart_meowth.bat yourself. What it found is in
+     logs\watchdog.log.
+
+To have Windows run the watchdog every 5 minutes, copy
+watchdog_meowth.bat from the code folder's home_template folder into
+C:\AI Agent\Meowth once, then run this one line in a Command Prompt:
+
+  schtasks /Create /TN "Meowth watchdog" /SC MINUTE /MO 5 /TR "\"C:\AI Agent\Meowth\watchdog_meowth.bat\"" /F
+
+To remove it again:
+
+  schtasks /Delete /TN "Meowth watchdog" /F
+
+Stopping Meowth on purpose: a restart or Ctrl+C in Meowth's window leaves a
+note, and the watchdog then leaves Meowth alone until you start it again.
+Just closing the window with the X counts as a crash: the watchdog starts
+Meowth again. A halted Meowth is also started again, and stays halted.
+
+ROBINHOOD'S REVIEW. Before every real order Robinhood reviews it. Meowth
+now reads the review in the form the real service sends. Only a refused
+review has been seen so far (the agent account had no money in it); the
+first real order, which you watch anyway, shows the other form.
+
+==============================================================================
+14. NEW IN 1.5.0: THE POT AS A SHARE OF WHAT IS REALLY THERE
+==============================================================================
+
+Until now Meowth's pot was one fixed number (pot_cap_usd, $300). From 1.5.0
+it can instead be a SHARE of the money that is really in your accounts, so
+the pot grows and shrinks with what you put in.
+
+It is OFF until you switch it on, and it only ever applies in LIVE mode.
+Practice mode always uses pot_cap_usd.
+
+HOW THE NUMBER IS WORKED OUT, once at the start of each monthly rebalance:
+
+  1. Meowth reads its own account: buying power plus the value of what it
+     holds.
+  2. If Zapp is trading real money and reported its own account in the last
+     36 hours, that is added, to make the pool. Otherwise the pool is
+     Meowth's account alone.
+  3. Meowth's pot = its share of the pool (70% to start), but NEVER more
+     than its own account holds, and never more than your ceiling if you
+     set one. The two bots use two separate accounts: neither can spend the
+     other's money. To move the real mix, you move the money.
+
+Example: $1,000 in Meowth's account, nothing reported by Zapp. Pot = 70% of
+$1,000 = $700. With Zapp reporting $3,000: 70% of $4,000 = $2,800, but the
+account only holds $1,000, so the pot is $1,000.
+
+THE MONEY PAGE in the window (open_window.bat) has:
+  - one slider for the mix (Meowth % / Zapp %), in steps of 5;
+  - for each bot a ceiling slider. Far right = no ceiling; anywhere else is
+    a dollar ceiling. The "exact $" box takes any amount;
+  - Save, which asks "are you sure" with the new numbers in plain words;
+  - a table: each bot's share, ceiling, the money in its account as it last
+    reported, the limit that gives, and how old the report is.
+The page writes one file, C:\AI Agent\fleet\allocation_settings.json, and
+nothing else. It applies at each bot's next money check (Meowth: the next
+rebalance; Zapp: within a day).
+
+TO SWITCH IT ON FOR MEOWTH: add this line to config.toml in the home folder
+and double-click restart_meowth.bat:
+
+  pot_source = "buying_power"
+
+To go back, remove the line or write pot_source = "fixed".
+
+WHAT STAYS EXACTLY AS IT WAS: the ten funds, orders per day, approvals and
+the hands-free dial, Pause, Halt, the first-real-order check, and the rule
+that Meowth never borrows. Two things move with the pot: the per-order
+limit grows just far enough to buy the largest single holding the rule
+plans for that pot, and the hands-free monthly ceiling, when you left its
+line out, stays at twice the pot.
+
+IF ANYTHING IS IN DOUBT (the settings file cannot be read, buying power
+cannot be read) Meowth uses pot_cap_usd, the fixed number. It never guesses
+upward. The Overview page shows which pot is in force and why.
+
+NOT PROVEN: this has only run against a stand-in for Robinhood. No real
+order has ever been placed by Meowth, and the share has never been worked
+out from real accounts. With no ceiling, every dollar you put into the
+agent account is in play at the next rebalance: set a ceiling on the Money
+page if you want a stop.
+
+==============================================================================
+15. NEW IN 1.5.1: EACH BOT USES ALL OF ITS OWN ACCOUNT
+==============================================================================
+
+Meowth and Zapp trade from two separate Robinhood accounts. A split between
+them therefore decided nothing: neither bot could ever spend the other's
+money. From 1.5.1 the default is the plain one:
+
+  Meowth's pot = ALL the money really in Meowth's own account
+                 (buying power plus the value of what Meowth holds),
+                 never more than your ceiling if you set one.
+
+Zapp gets the same rule for its own account with Zapp 5.7.2. Section 14's
+mix (70% / 30% of one pool) still exists, but only if you choose it.
+
+THE MONEY PAGE now starts with one choice:
+
+  ( ) Each bot uses all of its own account      <- the default
+  ( ) Split one pool by a mix
+
+The mix slider is greyed out unless you pick the second one. The ceiling
+sliders work the same for both. In the table the column "Share" reads
+"all" while each bot uses its own account. Save asks "are you sure" and
+says in plain words which of the two you chose.
+
+A settings file saved by 1.5.0 has no such choice in it, and no file at all
+is the usual case: both now mean "each bot uses all of its own account".
+If you WANT the 70/30 mix, open the Money page, pick "Split one pool by a
+mix" and Save.
+
+Example: $1,100 in Meowth's account. Pot = $1,100, whatever Zapp holds.
+With a ceiling of $500 on the Money page: pot = $500.
+
+WHAT DID NOT CHANGE: it is still off until config.toml says
+pot_source = "buying_power", still live mode only, still worked out once at
+the start of a rebalance, and every other limit stays (the ten funds,
+orders per day, approvals, hands-free, Pause, Halt, the first-real-order
+check). If anything is in doubt Meowth uses pot_cap_usd and never guesses
+upward.
+
+NOT PROVEN: like 1.5.0 this ran only against a stand-in for Robinhood. No
+real order has ever been placed by Meowth. With no ceiling, every dollar in
+the agent account is in play at the next rebalance.
+
+==============================================================================
+16. NEW IN 1.6.0: TRADING OUTSIDE REGULAR HOURS
+==============================================================================
+
+You asked that Meowth "be able to trade on overnight or after-hours markets
+as well as during market days". It now can, with one line in config.toml:
+
+    extended_hours = true
+
+It only matters in live mode. Robinhood's sessions, New York time:
+pre-market 7:00-9:30, regular 9:30-16:00, after-hours 16:00-20:00,
+overnight 20:00-7:00 (Sunday evening to Friday morning).
+
+Outside regular hours Robinhood accepts only limit orders for whole shares,
+and only for some funds. So at those times Meowth:
+
+  * asks Robinhood which of the planned funds trade right now;
+  * buys or sells WHOLE shares only, with a limit at the price on offer
+    (the ask for a buy, the bid for a sell), good for that day;
+  * leaves a fund alone when its buyers and sellers are more than 0.5%
+    apart, or its price is more than 5% from the last known one (at night
+    few people trade, so a quote can be a poor one);
+  * never sends you a new approval question at night. It uses a yes you
+    already gave for at least that much of the fund, or it waits;
+  * leaves the rest (parts of a share, funds that do not trade at night)
+    for 9:30, where it goes out as a normal order.
+
+Nothing else changed: the per-order cap, the pot, orders per day, Stop,
+Halt and the first-order check all apply at night exactly as by day. A
+liquidation you command is still carried out in regular hours only.
+Practice mode is unchanged.
+
+What to expect: a share of the S&P 500 fund costs far more than a small
+order, so with small amounts most of the plan still waits for 9:30. The
+rule trades once a month; trading at night does not make it trade more.
+
+NOT PROVEN: this ran only against a stand-in for Robinhood. No real order
+has ever been placed by Meowth, by day or by night.
+
+==============================================================================
+17. NEW IN 1.6.1: LARGE BUYS GO OUT IN PIECES
+==============================================================================
+
+You asked: "make $250 the max order limit, but allow [the bot] to place as
+many consecutive orders as it would like to of a given asset", and chose
+that the pieces need no approval.
+
+    max_order_usd = 250.0
+    approval_threshold_usd = 250.01
+    split_orders = true
+
+With split_orders = true a buy larger than max_order_usd is no longer
+refused. Meowth buys it in pieces of at most max_order_usd: one piece, and
+when that has filled, the next, also several on the same day, until the
+fund holds what the rule wants. Example: 600 USD of the S&P 500 fund goes
+out as 250 + 250 + 100.
+
+  * A piece is followed by the next one only after it has FILLED. A piece
+    that is still open, was refused or is unclear stops the row.
+  * Every piece counts against max_orders_per_day, and the pot, Stop, Halt
+    and the first-order check apply to each piece.
+  * Approval: an order of approval_threshold_usd or more asks you. At
+    250.01 a 250 USD piece goes out without asking, so a large purchase can
+    now happen in pieces with no Approve from you (after the first real
+    order, which always asks). The month's hands-free ceiling still applies.
+  * Before 1.6.1, with the whole account as the pot, Meowth raised the
+    per-order limit by itself to fit the largest holding. With split_orders
+    on it no longer does: your number stands.
+
+NOT PROVEN: stand-in broker only, like everything before it.
+
+
+================================================================================
+NEW IN 1.8.0: THE WIDE LIST
+================================================================================
+Meowth can now rank much more than ten index funds: sector funds, international funds, silver, Bitcoin and Ether
+funds, inverse Bitcoin funds, 2x and 3x funds, and single stocks. The rule itself is the same (strongest by
+momentum, held only above the average of the last months, once a month).
+
+In config.toml:
+  allowlist              everything Meowth may buy
+  leveraged, inverse,    which symbols of the allow-list belong to each group
+  crypto, stocks
+  max_leveraged_weight   the most the 2x/3x funds may hold together, as a share of the pot (0.0 = never)
+  max_inverse_weight     the same for inverse funds
+  max_crypto_weight      the same for Bitcoin and Ether funds
+  max_stocks_weight      the same for all single stocks together
+  max_weight_per_stock   the most for any ONE company
+  families               the same bet in different strengths (QQQ, QLD, TQQQ): only the strongest is held
+
+Leave those lines out and Meowth behaves exactly as before. Meowth never changes them itself, and it never
+borrows. A 2x or 3x fund multiplies each DAY's move, not the year's: in a choppy market it loses value even when
+its index ends flat, and in a crash it can lose most of its value in weeks. That is what the caps are for.
+
+
+NEW IN 1.9.0: THE LONG STOCK LIST
+---------------------------------
+Meowth can now carry a long list of single companies (the `stocks` list in config.toml), for example
+the roughly 900 of the 1,000 largest US companies that trade actively on Robinhood.
+
+What changed so that a long list is safe:
+  * A company with fewer than 13 complete months of prices (a new listing) is simply left out of that
+    month's ranking. Before 1.9.0 one such symbol stopped the whole monthly rebalance. A FUND with
+    missing prices still stops the rebalance, exactly as before.
+  * A company whose last month-end price is under `min_stock_price` (default 5 dollars) is left out too.
+  * If more than 15% of the companies have no usable history, Meowth treats that as a data problem and
+    does not rebalance at all.
+  * Prices are only read for the funds, plus the companies Meowth holds or is about to buy. The long list
+    is not quoted every minute.
+  * Price history is asked for in batches of 50 symbols (was 10).
+  * A company Meowth holds that drops off the ranking (under the price floor, or history missing) is sold
+    at the next rebalance, like any holding that is no longer a pick.
+
+The caps did not change: stocks together at most `max_stocks_weight` of the pot, one company at most
+`max_weight_per_stock`. The list itself is a snapshot. It does not update itself; ask Claude to refresh it.
+
+
+NEW IN 1.9.3: THE AGENTS' MEETING ROOM
+--------------------------------------
+Your agents now have a standing meeting in the Discord channel #meeting_room: Zapp, Meowth, Morpheus, and
+(once they get their own updates) NineS, Key and Claudia. Meowth's side of the talk it used to have with
+Zapp in #meowth is posted there instead.
+
+What happens in the room:
+  * They tell each other what they see, and answer in turns, one after the other.
+  * They give each other advice. Advice is words: the one advised decides for itself.
+  * They make plans (at most 8 open at once), each with its next step, and close them when done.
+  * Each keeps a short memory: up to 24 notes of its own, and one note about each partner.
+  * Each may change its OWN settings only, inside the ranges and the freedom level you set with
+    `!partner off|propose|strategy|limits` in #zapp, exactly as before. For Meowth that is still the same
+    four numbers (how many picks, the trend months, the core share, the share of the pot put to work), in
+    force from the next monthly rebalance. Bigger ideas are written up as proposals for you.
+  * No agent can change code, another agent's settings, or your limits.
+
+What still goes to #meowth: every notice meant for you (a setting Meowth changed, a proposal it wrote, its
+trades and approvals).
+
+What you need to do: let the Meowth bot see and post in #meeting_room (View Channel, Send Messages). Zapp
+finds the channel by its name, so there is nothing to type in. If the channel cannot be reached, Meowth
+posts its side of the talk in #meowth and says so once in its log.
+
+In #zapp: `!partner` shows the room, `!partner plans` its plans, `!partner memory meowth` what Meowth keeps
+in mind, `!partner off` switches the whole room off.
+
+
+NEW IN 1.9.4: YOUR OWN NUMBER OF PICKS IS INSIDE MEOWTH'S RANGE
+---------------------------------------------------------------
+You set Meowth to hold the strongest 8 picks. In the meeting room Meowth may choose its own number of picks,
+and until 1.9.3 the range it was shown stopped at 5 whatever you had set. So on 26 November it "corrected"
+your 8 down to 5, giving the range as its reason. That was a fault in the range, not a view on the market.
+
+From 1.9.4 the range reaches up to your own number (now 1 to 8). Nothing else about Meowth changed.
+
+1.9.4 does not put your 8 back by itself: the earlier choice of 5 is still stored. To take it back, type in
+#zapp, AFTER 1.9.4 is installed:
+
+    !partner reset meowth
+
+Type all three words. Without the word meowth it is Zapp's own choices that are reset, and Zapp then trades
+on your own settings from that minute (see `!partner propose` further down for what that means).
+Zapp answers: Took back Meowth's changes. It now has chosen: nothing (your settings apply).
+(`!partner undo meowth` takes back only Meowth's last change; `reset` takes back all of them.)
+No answer from Zapp within a minute means it did NOT happen: check that you typed it in #zapp, then tell
+Claude. If Zapp answers "Nothing to take back for Meowth.", nothing is stored and your 8 already applies.
+
+Do it straight after installing, and no later than Monday 30 November, 4 pm Pacific. Meowth fixes its own
+choices for December the first time it trades after that moment. Normally that is midnight New York time
+(9 pm Pacific), but if money was added to Meowth's account on Monday it can be as early as 4 pm Pacific.
+A reset after that counts from January. One exception: if Meowth is restarted in December (also by a
+restart of the PC), a late reset can take effect the next time Meowth trades, with extra sells and buys.
+If you are late, ask Claude before restarting anything.
+
+Meowth may still choose another number from 1 to 8 later, for a market reason (that is what the freedom level
+"strategy" allows). It says so in #meeting_room, and `!partner` in #zapp shows what it has stored at any time.
+`!partner reset meowth` takes it back again. So look at `!partner` once more on Monday before 4 pm Pacific.
+If Meowth's line names a number (for example top_n=6) and you want your 8, type the reset again. After the
+deadline `!partner` still shows what is stored, not what December runs with.
+
+If you later change top_n in config.toml yourself, look at `!partner` first: a number Meowth has stored wins
+over yours until you reset it.
+
+If you would rather the agents only suggest and never change a setting themselves, that is `!partner propose`
+in #zapp. Read this first: it switches off every agent's own choices, Zapp's as well, and so does
+`!partner off` (which also stops the talk; neither of the two is a way to just mute the room). For Zapp that happens
+within a minute: Zapp goes back to your own settings, which means full-size buys, your own repeat-buy setting
+and no Bitcoin filter. If that filter is what holds Zapp's buys back right now, Zapp starts buying again.
+For Meowth it counts from its next monthly rebalance, not for a month that has already begun. The stored
+choices are kept and come back if you later switch to `!partner strategy` again; the reset is what removes
+them for good.
+
+Going back to 1.9.2 with the go-back script brings the old range (1 to 5) back as well: Meowth is again
+shown your 8 as "out of range", will most likely store 5 again at its next turn, and a reset does not hold.
+If you go back, tell Claude.

@@ -1,0 +1,279 @@
+# Meowth settings. Meowth only reads this file; it never changes it.
+# After editing, restart Meowth (restart_meowth.bat).
+#
+# 2026-11-25, Meowth 1.9.0, preset 2 "Wide + leverage up to 1/3" with the LONG stock list. Owner, same day: "go with 1000"
+# and "deploy 1.9.0 upon completion on preset 2 and notify me when live". Before that (1.8.0): Owner asked for the wide list in his own words: "all of them, as
+# well as the capability to trade individual stocks" (bonds and gold, sectors, international, Bitcoin funds and
+# inverse ones, 2x and 3x funds, single stocks). In this preset 2x and 3x funds may hold at most a third of the pot.
+# The settings above the line "THE WIDE LIST" are the owner's earlier choices, unchanged, except top_n and
+# core_weight (see there). Reports: Meowth_v1.9.2\docs\research_1.8.0\README.md and docs\research_1.9.0\README.md.
+# Go back: run _claude_rollback_meowth_v192.bat (puts the 1.9.0 config.toml and Meowth_v1.9.0 back).
+
+# "practice" = pretend money at real prices (safe default).
+# "live" = real orders in your dedicated Robinhood agent account. Live also needs a file
+# named LIVE_OK in this folder and an account that Robinhood marks as allowed for agents.
+mode = "live"
+
+# 2026-11-20: owner chose to trade on available buying power, 70/30 Meowth/Zapp (Money page in the window).
+pot_source = "buying_power"
+
+# The largest single buy order, in dollars. 0 blocks all buying.
+# 2026-11-21: owner: "make $250 the max order limit, but allow ... as many consecutive orders as it would like to
+# of a given asset". A larger buy goes out in pieces of at most this much (split_orders = true, Meowth 1.6.1).
+max_order_usd = 1000.0
+
+# The most orders Meowth may place in one day. 0 blocks all orders.
+# 2026-11-24: 10 -> 30 on the owner's words "Increase number of max buys per day to 30". The limit counts every
+# order of the day, buys and sells together.
+# 2026-12-01: 30 -> 60, Jake's request (owner's words: "Please change it to 60").
+max_orders_per_day = 60
+
+# Orders of this many dollars or more wait for your Approve. 0.0 = every order needs approval.
+# 2026-11-21: 250.0 -> 250.01, because the owner chose "No approval needed" for the pieces: a 250 USD piece is below it.
+approval_threshold_usd = 1000.01
+
+# Differences smaller than this many dollars are not traded.
+min_trade_usd = 5.0
+
+# 2026-11-21 (Meowth 1.6.1). true = a buy larger than max_order_usd is bought in pieces of at most max_order_usd.
+split_orders = true
+
+# 2026-11-21: owner asked that Meowth "be able to trade on overnight or after-hours markets as well as during
+# market days". true = outside regular hours it may place whole-share limit orders for the funds Robinhood trades
+# then; everything else waits for 9:30 New York time.
+extended_hours = true
+
+# ------------------------------------------------------------------ THE WIDE LIST (1.8.0) WITH THE LONG STOCK LIST (1.9.0)
+
+# Everything Meowth may buy: 56 funds (43 + the 13 moved in on 2026-11-25) and 908 US companies. The companies are the members of the Russell 1000
+# (the 1,000 largest US companies) that on 2026-11-25 traded at 5 dollars or more and at 10 million dollars
+# or more a day on average, one share class per company. This list is a snapshot; it does not update itself.
+# No margin: Meowth only ever spends the cash in its own account.
+allowlist = [
+    "SPY", "QQQ", "IWM", "EFA", "EEM", "TLT", "IEF", "GLD", "DBC", "VNQ", "XLK", "XLF",
+    "XLE", "XLV", "XLI", "XLY", "XLP", "XLU", "XLB", "XLRE", "XLC", "SMH", "XBI", "EWJ",
+    "FXI", "INDA", "EWZ", "VGK", "SLV", "IBIT", "ETHA", "BITI", "SBIT", "SSO", "QLD", "UWM",
+    "UGL", "BITX", "UPRO", "TQQQ", "TNA", "SOXL", "TMF",
+    # 1.9.1: the 13 funds the owner moved into the account on 2026-11-25
+    "IYK", "BAI", "IFRA", "JTEK", "NVPS", "ZAP", "ACHP", "KCHP", "NGIF", "HEAL", "PBPH", "TNGY", "BOTZ",
+    # v1.9.7 settings, 2026-12-06: added Jake's 12-05 transfers (Jake approved). Funds: VOO, VTI, BND.
+    # Companies (also on the stocks list below): NIO, LCID, ASML. INTC, CSCO, HPE were already listed.
+    "VOO", "VTI", "BND", "NIO", "LCID", "ASML",
+    "AAPL", "NVDA", "MSFT", "GOOGL", "AMZN",
+    "TSLA", "META", "AVGO", "BRK.B", "LLY", "WMT", "JPM", "V", "MU", "AMD", "JNJ", "XOM",
+    "MA", "ABBV", "COST", "KO", "CVX", "PG", "PLTR", "CSCO", "HD", "MRK", "ORCL", "BAC",
+    "GE", "UNH", "INTC", "PANW", "PM", "MS", "RTX", "TMO", "AMAT", "AMGN", "CAT", "LRCX",
+    "WFC", "NFLX", "LIN", "TXN", "GS", "IBM", "GILD", "CRWD", "ANET", "DIS", "AXP", "MCD",
+    "VZ", "PEP", "GEV", "C", "DELL", "ABT", "APH", "WELL", "NEE", "TMUS", "BLK", "QCOM",
+    "KLAC", "UNP", "DE", "PFE", "SCHW", "DHR", "COP", "CRM", "TJX", "T", "ADI", "ISRG",
+    "CB", "VRTX", "ACN", "PGR", "LMT", "UBER", "SPGI", "BA", "LOW", "BMY", "APP", "MCK",
+    "MO", "ETN", "SYK", "SPOT", "MDT", "ADP", "SBUX", "PLD", "MRVL", "SCCO", "PH", "CME",
+    "SO", "COF", "BKNG", "MAR", "NEM", "CVS", "NET", "WDC", "REGN", "DUK", "ABNB", "HCA",
+    "ICE", "FTNT", "WM", "EQIX", "MPC", "MMM", "SNOW", "NOW", "GD", "BX", "UPS", "PSX",
+    "CSX", "MRNA", "VLO", "USB", "ADBE", "CMCSA", "CTAS", "TT", "GLW", "MSI", "PNC", "ECL",
+    "EMR", "CEG", "SHW", "RCL", "MDLZ", "AMT", "ELV", "HWM", "MCO", "KKR", "MNST", "WMB",
+    "JCI", "TRV", "CDNS", "HLT", "ITW", "TGT", "SNPS", "CL", "NOC", "RSG", "ORLY", "EOG",
+    "SPG", "INTU", "AJG", "CVNA", "AON", "CI", "ROST", "FDX", "NSC", "HON", "APO", "DASH",
+    "GM", "SLB", "AEP", "KMI", "APD", "FCX", "VRT", "ALL", "COR", "KMB", "GWW", "CAH",
+    "BSX", "URI", "DLR", "MET", "CRH", "AFL", "PSA", "TDG", "EW", "TRGP", "LNG", "FAST",
+    "BDX", "DDOG", "D", "HOOD", "NDAQ", "MPWR", "NU", "TFC", "CMI", "O", "IDXX", "NUE",
+    "DAL", "PCAR", "GRMN", "AZO", "OKE", "ADSK", "OXY", "NKE", "HPE", "AME", "XEL", "A",
+    "SRE", "KDP", "ETR", "EBAY", "FANG", "FERG", "HUM", "LHX", "EXC", "F", "ROP", "DVN",
+    "WAB", "CMG", "PYPL", "KEYS", "FITB", "VTR", "BKR", "WAT", "MSCI", "YUM", "ED", "VEEV",
+    "LITE", "STT", "NTRA", "LYV", "AMP", "WDAY", "CARR", "AIG", "ROK", "IQV", "KR", "TTWO",
+    "VST", "PAYX", "PRU", "DHI", "RKT", "BIIB", "SYY", "HEI", "EL", "WEC", "COHR", "CBRE",
+    "FIX", "RBLX", "UI", "CCL", "ZS", "CBOE", "MLM", "PEG", "GEHC", "HIG", "VMC", "ACGL",
+    "FOXA", "HSY", "TEAM", "CCI", "UAL", "ODFL", "OKTA", "RMD", "CIEN", "MTD", "IBKR", "ALAB",
+    "TER", "EXR", "ZTS", "MSTR", "SN", "NTAP", "WTW", "CNC", "IR", "RPRX", "IRM", "DXCM",
+    "AEE", "PCG", "ILMN", "RJF", "ADM", "EQT", "MTB", "ROIV", "MCHP", "STLD", "DG", "LH",
+    "KHC", "ARES", "NTRS", "CPRT", "AWK", "HBAN", "OTIS", "WRB", "ATO", "DGX", "CINF", "VLTO",
+    "DLTR", "CPNG", "DTE", "CPAY", "TDY", "VRSN", "EXPE", "TWLO", "EME", "FE", "ULTA", "ES",
+    "VICI", "CTSH", "DOV", "DRI", "COIN", "WST", "PPG", "TW", "FWONK", "CNP", "CHD", "PPL",
+    "VRSK", "AXON", "ZM", "CFG", "HAL", "EXPD", "CASY", "TPR", "BRO", "STE", "HPQ", "INCY",
+    "WSM", "GPN", "UTHR", "MDB", "LVS", "OMC", "MKL", "PHM", "EIX", "ON", "USFD", "RL",
+    "RF", "JBL", "STZ", "FCNCA", "PFG", "ATI", "FTI", "VTRS", "LUV", "L", "HUBB", "CMS",
+    "ALNY", "TROW", "THC", "TSN", "XYL", "NI", "PKG", "U", "EFX", "PTC", "IFF", "LPLA",
+    "SYF", "KEY", "RS", "DOW", "SW", "BR", "BBY", "JBHT", "AMCR", "ZBH", "CDW", "TSCO",
+    "EVRG", "GFS", "LEN", "AFRM", "XPO", "DD", "WWD", "RGLD", "FTV", "TOST", "ENTG", "APG",
+    "NRG", "GIS", "SWKS", "EXE", "ITT", "LNT", "SNA", "SSNC", "ROL", "FFIV", "SBAC", "LYB",
+    "RGA", "NDSN", "GEN", "ESS", "MEDP", "J", "PR", "AS", "H", "TPL", "SNX", "PFGC",
+    "RBA", "KIM", "BEN", "RVTY", "CF", "EWBC", "HST", "BALL", "NVT", "GPC", "SOFI", "RIVN",
+    "IEX", "NBIX", "EXEL", "MAS", "TYL", "JLL", "CHRW", "CW", "SWK", "IP", "OVV", "BG",
+    "CRL", "ALLE", "LAMR", "FSLR", "EG", "AIZ", "HAS", "INVH", "LDOS", "CHTR", "NVR", "JAZZ",
+    "CLH", "MTSI", "BURL", "CSL", "WPC", "APA", "FICO", "CRBG", "ARMK", "RBC", "SOLV", "DOCU",
+    "SMCI", "NTNX", "ZBRA", "TRU", "DINO", "WY", "MANH", "PNFP", "NWSA", "OHI", "LSCC", "AVY",
+    "WCC", "EQH", "SUI", "FIS", "SJM", "PAG", "BAX", "COKE", "GME", "RNR", "BF.B", "NLY",
+    "LECO", "TXT", "REG", "TOL", "TKO", "DKS", "CART", "CG", "DT", "MAA", "RPM", "EHC",
+    "CACI", "ELAN", "AFG", "MKC", "BJ", "CSGP", "W", "CCK", "WTRG", "CLX", "MKSI", "BSY",
+    "AKAM", "BMRN", "HRL", "PEN", "TRMB", "WSO", "UNM", "FIVE", "GDDY", "PNW", "JKHY", "MTZ",
+    "IVZ", "CR", "SEIC", "ELS", "GWRE", "TXRH", "FNF", "LULU", "DPZ", "AMH", "GL", "GNRC",
+    "LII", "COO", "DTM", "ALGN", "GGG", "HII", "UDR", "TECH", "PNR", "IT", "RRC", "FDS",
+    "NYT", "DECK", "GLPI", "ALLY", "PCOR", "AR", "PAYC", "EVR", "SIRI", "EGP", "RGEN", "AES",
+    "R", "PINS", "OGE", "UHS", "MOH", "RRX", "FLS", "FHN", "ACM", "AVTR", "AGNC", "BWXT",
+    "DVA", "SF", "QGEN", "WTFC", "CUBE", "HUBS", "KNX", "BAH", "BXP", "BWA", "BIO", "LLYVK",
+    "TTC", "CPT", "PODD", "ORI", "SCI", "FRT", "HSIC", "ALSN", "DCI", "ALB", "AM", "BRX",
+    "ADC", "AYI", "TTEK", "GMED", "HLI", "JEF", "MUSA", "KNSL", "LFUS", "MTCH", "PCTY", "ATR",
+    "ZION", "BPOP", "BRKR", "AMG", "AA", "OC", "PRI", "SARO", "AOS", "VOYA", "MORN", "MGM",
+    "ESTC", "ARW", "WYNN", "PB", "WMS", "ONTO", "SAIA", "MHK", "THG", "IDA", "S", "AAL",
+    "OSK", "COLB", "EPAM", "VFC", "TPG", "NNN", "DKNG", "SSD", "AMKR", "DBX", "CNM", "NCLH",
+    "CGNX", "REXR", "VMI", "LNC", "WLK", "AXS", "BOKF", "VNOM", "POOL", "CBSH", "APTV", "WAL",
+    "TXG", "AXTA", "APPF", "GTLB", "TAP", "KMX", "ESI", "UGI", "LINE", "AWI", "ARE", "FR",
+    "CHE", "DAR", "CROX", "STAG", "ADT", "CAG", "LW", "G", "CELH", "CHRD", "AGCO", "CPB",
+    "NFG", "TKR", "EMN", "DUOL", "ETSY", "PPC", "HR", "XP", "MSA", "TTD", "FAF", "TFX",
+    "RLI", "Z", "KEX", "NEU", "OMF", "MP", "CHDN", "M", "ELF", "CAVA", "NXST", "OWL",
+    "LAD", "BLDR", "VNO", "MOS", "CLF", "PATH", "AAON", "RYN", "GXO", "LYFT", "SAIC", "AMTM",
+    "FNB", "AVT", "ACI", "MSM", "WEX", "CZR", "LOAR", "MTDR", "NOV", "VNT", "RNG", "WH",
+    "MIDD", "MKTX", "RYAN", "BIRK", "CRUS", "AN", "FBIN", "GTES", "BEPC", "HXL", "FCN", "OLLI",
+    "INGR", "HRB", "BYD", "MTG", "PSN", "CTVA", "EXP", "WFRD", "LPX", "CHH", "DLB", "DOCS",
+    "MTN", "REYN", "BILL", "WTM", "TREX", "OZK", "ST", "VIRT", "FND", "LSTR", "ALGM", "LEA",
+    "IONS", "TNL", "SNDR", "CUZ", "SITE", "CE", "RITM", "CACC", "ESAB", "VVV", "LKQ", "BROS",
+    "BC", "PEGA", "GRAL", "SON", "SHC", "EPR", "COLD", "HHH", "CAR", "IRDM", "PVH", "SLGN",
+    "DOX", "PLNT", "KBR", "WING", "STWD", "ALK", "KRC", "THO", "RHI", "MDU", "MAT", "ECG",
+    "GNTX", "LAZ", "COLM", "NVST", "BBWI", "PII", "VAC", "VKTX", "OLED", "OGN", "SMG", "CWEN",
+    "POST", "SEB", "HOG", "KD", "HAYW", "HIW", "LBTYA", "ACHC", "AGO", "TDC", "PK", "GPK",
+    "ASH", "WSC", "FOUR", "SLM", "CXT", "FRPT", "LOPE", "KSS", "FHB", "AAP", "YETI", "ENPH",
+    "BFAM", "EEFT", "NWL", "PENN", "BHF", "NCNO", "DXC", "PRGO", "MAN", "GLOB", "SAM", "DV",
+    "AZTA", "RH", "WU", "FTRE", "KMPR", "CNXC", "XRAY", "CPRI", "FIVN", "RARE", "SPB", "OLN",
+    "BRBR", "WHR", "CC", "CERT", "WEN", "ENOV", "SRPT", "INSP", "HUN", "CRI", "GO", "FLO",
+    "WOLF", "TRIP", "QDEL",
+]
+
+# The rule is the same as before: once a month, rank everything by momentum (the average of the 1, 3, 6 and
+# 12-month returns), walk down the ranking and hand out the pot in slots of 1/top_n; a pick is held only while
+# it is above its sma_months average, otherwise its slot waits in cash.
+# 2026-11-25: top_n 3 -> 5 with the wide list (more, smaller positions; tested in the report).
+# 2026-11-25, later the same day: 5 -> 8 on the owner's words "please change to strongest 8 picks" (slots of 12.5%).
+top_n = 6
+sma_months = 10
+
+# Share of the pot that simply holds the S&P 500 fund for good; 0.0 = none.
+# 2026-11-25: 0.5 -> 0.0 as part of this preset (the report shows both). To keep the half-in-SPY core, set 0.5.
+core_symbol = "SPY"
+core_weight = 0.0
+
+# The groups. A fund can be in more than one (a 2x Bitcoin fund is leveraged and crypto); every cap applies.
+leveraged = [
+    "SSO", "QLD", "UWM", "UGL", "BITX", "UPRO", "TQQQ", "TNA", "SOXL", "TMF",
+    "SBIT",
+]
+inverse = [
+    "BITI", "SBIT",
+]
+crypto = [
+    "IBIT", "ETHA", "BITI", "SBIT", "BITX",
+]
+stocks = [
+    "AAPL", "NVDA", "MSFT", "GOOGL", "AMZN", "TSLA", "META", "AVGO", "BRK.B", "LLY", "WMT", "JPM",
+    "V", "MU", "AMD", "JNJ", "XOM", "MA", "ABBV", "COST", "KO", "CVX", "PG", "PLTR",
+    "CSCO", "HD", "MRK", "ORCL", "BAC", "GE", "UNH", "INTC", "PANW", "PM", "MS", "RTX",
+    "TMO", "AMAT", "AMGN", "CAT", "LRCX", "WFC", "NFLX", "LIN", "TXN", "GS", "IBM", "GILD",
+    "CRWD", "ANET", "DIS", "AXP", "MCD", "VZ", "PEP", "GEV", "C", "DELL", "ABT", "APH",
+    "WELL", "NEE", "TMUS", "BLK", "QCOM", "KLAC", "UNP", "DE", "PFE", "SCHW", "DHR", "COP",
+    "CRM", "TJX", "T", "ADI", "ISRG", "CB", "VRTX", "ACN", "PGR", "LMT", "UBER", "SPGI",
+    "BA", "LOW", "BMY", "APP", "MCK", "MO", "ETN", "SYK", "SPOT", "MDT", "ADP", "SBUX",
+    "PLD", "MRVL", "SCCO", "PH", "CME", "SO", "COF", "BKNG", "MAR", "NEM", "CVS", "NET",
+    "WDC", "REGN", "DUK", "ABNB", "HCA", "ICE", "FTNT", "WM", "EQIX", "MPC", "MMM", "SNOW",
+    "NOW", "GD", "BX", "UPS", "PSX", "CSX", "MRNA", "VLO", "USB", "ADBE", "CMCSA", "CTAS",
+    "TT", "GLW", "MSI", "PNC", "ECL", "EMR", "CEG", "SHW", "RCL", "MDLZ", "AMT", "ELV",
+    "HWM", "MCO", "KKR", "MNST", "WMB", "JCI", "TRV", "CDNS", "HLT", "ITW", "TGT", "SNPS",
+    "CL", "NOC", "RSG", "ORLY", "EOG", "SPG", "INTU", "AJG", "CVNA", "AON", "CI", "ROST",
+    "FDX", "NSC", "HON", "APO", "DASH", "GM", "SLB", "AEP", "KMI", "APD", "FCX", "VRT",
+    "ALL", "COR", "KMB", "GWW", "CAH", "BSX", "URI", "DLR", "MET", "CRH", "AFL", "PSA",
+    "TDG", "EW", "TRGP", "LNG", "FAST", "BDX", "DDOG", "D", "HOOD", "NDAQ", "MPWR", "NU",
+    "TFC", "CMI", "O", "IDXX", "NUE", "DAL", "PCAR", "GRMN", "AZO", "OKE", "ADSK", "OXY",
+    "NKE", "HPE", "AME", "XEL", "A", "SRE", "KDP", "ETR", "EBAY", "FANG", "FERG", "HUM",
+    "LHX", "EXC", "F", "ROP", "DVN", "WAB", "CMG", "PYPL", "KEYS", "FITB", "VTR", "BKR",
+    "WAT", "MSCI", "YUM", "ED", "VEEV", "LITE", "STT", "NTRA", "LYV", "AMP", "WDAY", "CARR",
+    "AIG", "ROK", "IQV", "KR", "TTWO", "VST", "PAYX", "PRU", "DHI", "RKT", "BIIB", "SYY",
+    "HEI", "EL", "WEC", "COHR", "CBRE", "FIX", "RBLX", "UI", "CCL", "ZS", "CBOE", "MLM",
+    "PEG", "GEHC", "HIG", "VMC", "ACGL", "FOXA", "HSY", "TEAM", "CCI", "UAL", "ODFL", "OKTA",
+    "RMD", "CIEN", "MTD", "IBKR", "ALAB", "TER", "EXR", "ZTS", "MSTR", "SN", "NTAP", "WTW",
+    "CNC", "IR", "RPRX", "IRM", "DXCM", "AEE", "PCG", "ILMN", "RJF", "ADM", "EQT", "MTB",
+    "ROIV", "MCHP", "STLD", "DG", "LH", "KHC", "ARES", "NTRS", "CPRT", "AWK", "HBAN", "OTIS",
+    "WRB", "ATO", "DGX", "CINF", "VLTO", "DLTR", "CPNG", "DTE", "CPAY", "TDY", "VRSN", "EXPE",
+    "TWLO", "EME", "FE", "ULTA", "ES", "VICI", "CTSH", "DOV", "DRI", "COIN", "WST", "PPG",
+    "TW", "FWONK", "CNP", "CHD", "PPL", "VRSK", "AXON", "ZM", "CFG", "HAL", "EXPD", "CASY",
+    "TPR", "BRO", "STE", "HPQ", "INCY", "WSM", "GPN", "UTHR", "MDB", "LVS", "OMC", "MKL",
+    "PHM", "EIX", "ON", "USFD", "RL", "RF", "JBL", "STZ", "FCNCA", "PFG", "ATI", "FTI",
+    "VTRS", "LUV", "L", "HUBB", "CMS", "ALNY", "TROW", "THC", "TSN", "XYL", "NI", "PKG",
+    "U", "EFX", "PTC", "IFF", "LPLA", "SYF", "KEY", "RS", "DOW", "SW", "BR", "BBY",
+    "JBHT", "AMCR", "ZBH", "CDW", "TSCO", "EVRG", "GFS", "LEN", "AFRM", "XPO", "DD", "WWD",
+    "RGLD", "FTV", "TOST", "ENTG", "APG", "NRG", "GIS", "SWKS", "EXE", "ITT", "LNT", "SNA",
+    "SSNC", "ROL", "FFIV", "SBAC", "LYB", "RGA", "NDSN", "GEN", "ESS", "MEDP", "J", "PR",
+    "AS", "H", "TPL", "SNX", "PFGC", "RBA", "KIM", "BEN", "RVTY", "CF", "EWBC", "HST",
+    "BALL", "NVT", "GPC", "SOFI", "RIVN", "IEX", "NBIX", "EXEL", "MAS", "TYL", "JLL", "CHRW",
+    "CW", "SWK", "IP", "OVV", "BG", "CRL", "ALLE", "LAMR", "FSLR", "EG", "AIZ", "HAS",
+    "INVH", "LDOS", "CHTR", "NVR", "JAZZ", "CLH", "MTSI", "BURL", "CSL", "WPC", "APA", "FICO",
+    "CRBG", "ARMK", "RBC", "SOLV", "DOCU", "SMCI", "NTNX", "ZBRA", "TRU", "DINO", "WY", "MANH",
+    "PNFP", "NWSA", "OHI", "LSCC", "AVY", "WCC", "EQH", "SUI", "FIS", "SJM", "PAG", "BAX",
+    "COKE", "GME", "RNR", "BF.B", "NLY", "LECO", "TXT", "REG", "TOL", "TKO", "DKS", "CART",
+    "CG", "DT", "MAA", "RPM", "EHC", "CACI", "ELAN", "AFG", "MKC", "BJ", "CSGP", "W",
+    "CCK", "WTRG", "CLX", "MKSI", "BSY", "AKAM", "BMRN", "HRL", "PEN", "TRMB", "WSO", "UNM",
+    "FIVE", "GDDY", "PNW", "JKHY", "MTZ", "IVZ", "CR", "SEIC", "ELS", "GWRE", "TXRH", "FNF",
+    "LULU", "DPZ", "AMH", "GL", "GNRC", "LII", "COO", "DTM", "ALGN", "GGG", "HII", "UDR",
+    "TECH", "PNR", "IT", "RRC", "FDS", "NYT", "DECK", "GLPI", "ALLY", "PCOR", "AR", "PAYC",
+    "EVR", "SIRI", "EGP", "RGEN", "AES", "R", "PINS", "OGE", "UHS", "MOH", "RRX", "FLS",
+    "FHN", "ACM", "AVTR", "AGNC", "BWXT", "DVA", "SF", "QGEN", "WTFC", "CUBE", "HUBS", "KNX",
+    "BAH", "BXP", "BWA", "BIO", "LLYVK", "TTC", "CPT", "PODD", "ORI", "SCI", "FRT", "HSIC",
+    "ALSN", "DCI", "ALB", "AM", "BRX", "ADC", "AYI", "TTEK", "GMED", "HLI", "JEF", "MUSA",
+    "KNSL", "LFUS", "MTCH", "PCTY", "ATR", "ZION", "BPOP", "BRKR", "AMG", "AA", "OC", "PRI",
+    "SARO", "AOS", "VOYA", "MORN", "MGM", "ESTC", "ARW", "WYNN", "PB", "WMS", "ONTO", "SAIA",
+    "MHK", "THG", "IDA", "S", "AAL", "OSK", "COLB", "EPAM", "VFC", "TPG", "NNN", "DKNG",
+    "SSD", "AMKR", "DBX", "CNM", "NCLH", "CGNX", "REXR", "VMI", "LNC", "WLK", "AXS", "BOKF",
+    "VNOM", "POOL", "CBSH", "APTV", "WAL", "TXG", "AXTA", "APPF", "GTLB", "TAP", "KMX", "ESI",
+    "UGI", "LINE", "AWI", "ARE", "FR", "CHE", "DAR", "CROX", "STAG", "ADT", "CAG", "LW",
+    "G", "CELH", "CHRD", "AGCO", "CPB", "NFG", "TKR", "EMN", "DUOL", "ETSY", "PPC", "HR",
+    "XP", "MSA", "TTD", "FAF", "TFX", "RLI", "Z", "KEX", "NEU", "OMF", "MP", "CHDN",
+    "M", "ELF", "CAVA", "NXST", "OWL", "LAD", "BLDR", "VNO", "MOS", "CLF", "PATH", "AAON",
+    "RYN", "GXO", "LYFT", "SAIC", "AMTM", "FNB", "AVT", "ACI", "MSM", "WEX", "CZR", "LOAR",
+    "MTDR", "NOV", "VNT", "RNG", "WH", "MIDD", "MKTX", "RYAN", "BIRK", "CRUS", "AN", "FBIN",
+    "GTES", "BEPC", "HXL", "FCN", "OLLI", "INGR", "HRB", "BYD", "MTG", "PSN", "CTVA", "EXP",
+    "WFRD", "LPX", "CHH", "DLB", "DOCS", "MTN", "REYN", "BILL", "WTM", "TREX", "OZK", "ST",
+    "VIRT", "FND", "LSTR", "ALGM", "LEA", "IONS", "TNL", "SNDR", "CUZ", "SITE", "CE", "RITM",
+    "CACC", "ESAB", "VVV", "LKQ", "BROS", "BC", "PEGA", "GRAL", "SON", "SHC", "EPR", "COLD",
+    "HHH", "CAR", "IRDM", "PVH", "SLGN", "DOX", "PLNT", "KBR", "WING", "STWD", "ALK", "KRC",
+    "THO", "RHI", "MDU", "MAT", "ECG", "GNTX", "LAZ", "COLM", "NVST", "BBWI", "PII", "VAC",
+    "VKTX", "OLED", "OGN", "SMG", "CWEN", "POST", "SEB", "HOG", "KD", "HAYW", "HIW", "LBTYA",
+    "ACHC", "AGO", "TDC", "PK", "GPK", "ASH", "WSC", "FOUR", "SLM", "CXT", "FRPT", "LOPE",
+    "KSS", "FHB", "AAP", "YETI", "ENPH", "BFAM", "EEFT", "NWL", "PENN", "BHF", "NCNO", "DXC",
+    "PRGO", "MAN", "GLOB", "SAM", "DV", "AZTA", "RH", "WU", "FTRE", "KMPR", "CNXC", "XRAY",
+    "CPRI", "FIVN", "RARE", "SPB", "OLN", "BRBR", "WHR", "CC", "CERT", "WEN", "ENOV", "SRPT",
+    "INSP", "HUN", "CRI", "GO", "FLO", "WOLF", "TRIP", "QDEL",
+    # v1.9.7 settings, 2026-12-06: Jake's 12-05 transfers that are single companies
+    "NIO", "LCID", "ASML",
+]
+
+# The most each group may ever hold, as a share of the pot (0.0 = never bought, 1.0 = no cap).
+max_leveraged_weight = 0.3333
+max_inverse_weight = 0.1
+max_crypto_weight = 0.2
+max_stocks_weight = 0.3333
+# the most for any ONE company
+max_weight_per_stock = 0.1
+# 1.9.0: a company whose last month-end close is under this many dollars is left out of that month's ranking
+min_stock_price = 5.0
+
+# ------------------------------------------------------------------ 1.9.1: SHARES MOVED IN FROM OUTSIDE
+
+# true = shares of a symbol on the allowlist that you move into Meowth's account are taken into its books at the
+# current price. They then count in the pot, and the rule keeps or sells them like anything it bought itself.
+# false = such shares raise NEEDS_ATTENTION and stop new buys (the behaviour before 1.9.1).
+adopt_transfers = true
+
+# Funds that may be too new to have the 13 months of prices the rule needs. 1.9.2: such a fund is judged on the
+# months it has (its score is the average of the 1, 3, 6-month returns it has; its trend test uses the months it
+# has). With under 2 month-end prices it cannot be judged: it is not bought, and if held it is left as it is.
+optional_funds = [
+    "NVPS", "ACHP", "KCHP", "NGIF", "PBPH",
+]
+
+# The same bet in different strengths: only the strongest one of each line is held.
+families = [
+    ["SPY", "SSO", "UPRO", "VOO", "VTI"],  # settings v1.9.8.1, 2026-12-06: VOO, VTI grouped with SPY (Jake)
+    ["QQQ", "QLD", "TQQQ"],
+    ["IWM", "UWM", "TNA"],
+    ["SMH", "SOXL", "NVPS", "ACHP", "KCHP"],  # 1.9.1: the chip funds moved in are the same bet
+    ["GLD", "UGL"],
+    ["TLT", "TMF"],
+    ["IBIT", "BITX", "BITI", "SBIT"],
+]

@@ -1,0 +1,13 @@
+{
+  "cagr": 0.1155231180466394,
+  "max_drawdown": -0.169977694355943,
+  "sharpe": 0.8401292330821726,
+  "benchmark_cagr": 0.1069153251821946,
+  "months": 273,
+  "final_value": 12.026453640281462,
+  "benchmark_final_value": 10.083298086532347,
+  "average_monthly_turnover": 0.5109701245624304,
+  "months_invested": 270,
+  "core_weight": 0.0,
+  "cost_per_dollar_traded": 0.0005
+}

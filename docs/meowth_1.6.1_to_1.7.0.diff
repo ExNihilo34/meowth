@@ -1,0 +1,941 @@
+diff -ruN -x __pycache__ -x .pytest_cache m161/meowth/__init__.py m170/meowth/__init__.py
+--- m161/meowth/__init__.py	2026-11-21 20:16:08.672301371 -0800
++++ m170/meowth/__init__.py	2026-11-21 21:40:39.345804359 -0800
+@@ -1,6 +1,6 @@
+ """Meowth: a rules-based index-fund trading agent with hard limits enforced in code."""
+ 
+-__version__ = "1.6.1"
++__version__ = "1.7.0"
+ 
+ from . import cli as _cli  # noqa: E402  (needs __version__ defined first)
+ 
+diff -ruN -x __pycache__ -x .pytest_cache m161/meowth/engine.py m170/meowth/engine.py
+--- m161/meowth/engine.py	2026-11-21 20:16:58.693382374 -0800
++++ m170/meowth/engine.py	2026-11-21 21:41:16.729902517 -0800
+@@ -155,6 +155,11 @@
+         self.allocation_folder: Path | None = None  # None = the fleet's folder; the application names a rehearsal one
+         self._owner_cfg: Config | None = None
+         self._applied_cfg: Config | None = None
++        # 1.7.0: what Meowth chose for itself with Zapp (partners.py), set by the runner. It lies on top of the
++        # owner's settings for a whole month's rebalance at a time (see _partnered); money limits only ever lower.
++        self.partner_values: dict[str, Any] = {}
++        self._partner_month: str | None = None
++        self._partner_frozen: dict[str, Any] = {}
+         self.money_limit_source = "fixed"
+         self.money_limit_note = ""
+         self._fallback: PaperBroker | None = None
+@@ -1170,10 +1175,70 @@
+ 
+     def _fixed_money_limit(self, note: str) -> None:
+         owner = self.owner_cfg()
+-        self.cfg = owner
+-        self._owner_cfg = self._applied_cfg = None
++        partnered = self._partnered(owner, float(owner.pot_cap_usd))
++        if partnered is owner:
++            self.cfg = owner
++            self._owner_cfg = self._applied_cfg = None
++        else:
++            self._owner_cfg, self._applied_cfg, self.cfg = owner, partnered, partnered
+         self.money_limit_source, self.money_limit_note = "fixed", note
+ 
++    # ------------------------------------------------------------------ 1.7.0: the partners' own layer
++
++    def freeze_partner_values(self, month: str) -> None:
++        """Take what Meowth has chosen for itself as this month's layer, once per month: a rebalance that goes
++        out in pieces over several days is finished under the settings it began with."""
++        if self._partner_month != month:
++            self._partner_month = month
++            self._partner_frozen = dict(self.partner_values or {})
++
++    def _partner_pot(self, pot: float) -> float:
++        """The pot under this month's own layer: never larger than `pot`. Anything invalid: `pot` as it is."""
++        values = self._partner_frozen
++        try:
++            new_pot = float(pot)
++            if "work_pot_usd" in values:
++                new_pot = min(new_pot, max(0.0, float(values["work_pot_usd"])))
++            scale = float(values.get("size_scale", 1.0))
++            if 0.0 < scale < 1.0:
++                new_pot *= scale
++            new_pot = math.floor(new_pot * 100.0) / 100.0
++            return new_pot if math.isfinite(new_pot) and 0.0 <= new_pot < pot else pot
++        except (TypeError, ValueError):
++            return pot
++
++    def _partnered(self, owner: Config, pot: float) -> Config:
++        """The owner's settings with this month's own layer on top: top_n, sma_months and core_weight as chosen;
++        the pot, the per-order limit and the orders per day never ABOVE the owner's (or the account's) figure.
++        `pot` is the pot before the layer. Nothing chosen, or anything invalid: the owner's settings as they are."""
++        values = self._partner_frozen
++        if not values:
++            return owner
++        try:
++            changes: dict[str, Any] = {}
++            for name in ("top_n", "sma_months"):
++                if name in values:
++                    changes[name] = int(values[name])
++            if "core_weight" in values:
++                changes["core_weight"] = float(values["core_weight"])
++            if "work_max_order_usd" in values:
++                changes["max_order_usd"] = min(float(owner.max_order_usd), max(0.0, float(values["work_max_order_usd"])))
++            if "work_max_orders_per_day" in values:
++                changes["max_orders_per_day"] = min(int(owner.max_orders_per_day), max(0, int(values["work_max_orders_per_day"])))
++            new_pot = self._partner_pot(pot)
++            if new_pot < pot:
++                changes["pot_cap_usd"] = new_pot
++            if not changes:
++                return owner
++            partnered = dataclasses.replace(owner, **changes)
++            partnered.validate()
++            if partnered.top_n > len(partnered.allowlist):
++                raise ValueError("top_n is larger than the allow-list")
++            return partnered
++        except Exception as exc:
++            log.warning("Meowth's own partner settings could not be used (%s): the owner's settings apply", exc)
++            return owner
++
+     def apply_money_limit(self, broker: Any, live: bool) -> None:
+         """Set this rebalance's pot. Called once at the start of a rebalance, under the trade lock.
+ 
+@@ -1212,6 +1277,10 @@
+         limit, note = fleet_allocation.limit_for("Meowth", capital, stamp, self.allocation_folder)
+         if limit is None:
+             return self._fixed_money_limit(f"{note}: pot_cap_usd applies")
++        true_owner = owner
++        owner = self._partnered(true_owner, float(limit))  # 1.7.0: the month's own layer (never a larger pot or order)
++        if owner is not true_owner:
++            limit = self._partner_pot(float(limit))
+         core = float(owner.core_weight) * limit
+         slot = (1.0 - float(owner.core_weight)) * limit / owner.top_n
+         largest = math.ceil((core + slot) * 100.0) / 100.0
+@@ -1219,6 +1288,7 @@
+             largest = float(owner.max_order_usd)  # 1.6.1: the owner's per-order limit stands; larger buys go out in pieces
+         applied = dataclasses.replace(owner, pot_cap_usd=limit, max_order_usd=max(float(owner.max_order_usd), largest))
+         applied.validate()
++        owner = true_owner
+         changed = self.money_limit_note != note
+         self._owner_cfg, self._applied_cfg, self.cfg = owner, applied, applied
+         self.money_limit_source, self.money_limit_note = "buying_power", note
+@@ -1262,6 +1332,7 @@
+                 except Exception as exc:
+                     log.warning("Open orders could not be reconciled: %s", exc)
+             self.check_books(now)
++        self.freeze_partner_values(month)  # 1.7.0: one layer of own settings per month
+         self.apply_money_limit(broker, live)  # 1.5.0: this rebalance's pot, fixed or a share of what is there
+         # 1.4.0: until the first real order has been checked, every real order asks and only one is on its way.
+         unproven = False
+diff -ruN -x __pycache__ -x .pytest_cache m161/meowth/partner_side.py m170/meowth/partner_side.py
+--- m161/meowth/partner_side.py	1969-12-31 16:00:00.000000000 -0800
++++ m170/meowth/partner_side.py	2026-11-21 21:43:11.750208536 -0800
+@@ -0,0 +1,140 @@
++"""1.7.0: Meowth's side of the partnership with Zapp (the shared rules are in partners.py).
++
++What Meowth may choose for itself is a layer on top of the owner's config.toml, which is never edited:
++  * the rule's three numbers: top_n, sma_months, core_weight;
++  * size_scale: the share of the pot Meowth puts to work (1 = all of it);
++  * with the owner's freedom level "limits": a working pot, per-order limit and orders per day. The engine uses
++    the LOWER of the owner's figure and the working one, so these can never loosen anything.
++The layer is taken up once a month, when the month's rebalance begins (engine.freeze_partner_values), so a change
++made today shows at the next monthly rebalance. `!partner off` in #zapp takes the layer out."""
++
++from __future__ import annotations
++
++import logging
++from pathlib import Path
++from typing import Any, Callable
++
++from . import __version__, partners
++from .util import external_actions_blocked
++
++log = logging.getLogger(__name__)
++
++VOICE = ("You are Jacob's stock-fund trading agent: a hardened Wall Street trader who talks like Meowth. Keep the "
++         "voice in the wording only: every number you state must be one from the desks in front of you. You "
++         "rebalance ten index funds once a month, so a setting you change takes effect at your NEXT monthly "
++         "rebalance (see next_rebalance on your desk), not today.")
++STRATEGY = ("top_n", "sma_months", "core_weight", "size_scale")
++LIMITS = ("work_pot_usd", "work_max_order_usd", "work_max_orders_per_day")
++ANSWER_TOKENS = 1400
++
++
++def knobs(engine: Any) -> dict[str, dict]:
++    """Every setting Meowth may hold, with the value chosen now (in force from the next monthly rebalance)."""
++    owner = engine.owner_cfg()
++    chosen = engine.partner_values or {}
++    out: dict[str, dict] = {
++        "top_n": {"type": "int", "group": "strategy", "min": 1, "max": min(5, len(owner.allowlist)),
++                  "value": chosen.get("top_n", owner.top_n),
++                  "what": "how many of the strongest funds are held (each gets an equal share of what is not in the core)"},
++        "sma_months": {"type": "int", "group": "strategy", "min": 2, "max": 12,
++                       "value": chosen.get("sma_months", owner.sma_months),
++                       "what": "a fund is held only while above its average of this many month-end closes; "
++                               "otherwise its share stays in cash"},
++        "size_scale": {"type": "float", "group": "strategy", "min": 0.25, "max": 1.0,
++                       "value": chosen.get("size_scale", 1.0),
++                       "what": "share of the pot put to work: lower it when you two judge the risk is high, 1 = all"},
++    }
++    if owner.core_symbol in owner.allowlist:
++        out["core_weight"] = {"type": "float", "group": "strategy", "min": 0.0, "max": 1.0,
++                              "value": chosen.get("core_weight", owner.core_weight),
++                              "what": f"share of the pot always held in {owner.core_symbol}, whatever the ranking says"}
++    out["work_pot_usd"] = {"type": "float", "group": "limits", "min": 0.0, "max": float(owner.pot_cap_usd),
++                           "value": chosen.get("work_pot_usd", float(owner.pot_cap_usd)),
++                           "what": "most dollars invested (never above Jacob's pot or what the account holds)"}
++    out["work_max_order_usd"] = {"type": "float", "group": "limits", "min": 5.0, "max": float(owner.max_order_usd),
++                                 "value": chosen.get("work_max_order_usd", float(owner.max_order_usd)),
++                                 "what": "largest single order in dollars (never above Jacob's own limit, the max here)"}
++    out["work_max_orders_per_day"] = {"type": "int", "group": "limits", "min": 0, "max": int(owner.max_orders_per_day),
++                                      "value": int(chosen.get("work_max_orders_per_day", owner.max_orders_per_day)),
++                                      "what": "most orders per day (never above Jacob's own limit, the max here)"}
++    return out
++
++
++def desk(runtime: Any) -> dict:
++    """What Meowth shows Zapp: trading facts only, no keys and no account number."""
++    status = runtime.chat_status()
++    owner = runtime.engine.owner_cfg()
++    return {
++        "what": "ten US-listed index funds on Robinhood, monthly momentum with a trend filter, rebalanced once a month",
++        "version": __version__,
++        "mode": status["mode"] + (" (paused)" if status.get("live_paused") else ""),
++        "not_trading_because": status.get("trading_paused") or None,
++        "cash_usd": round(status["cash_usd"], 2), "invested_usd": round(status["invested_usd"], 2),
++        "equity_usd": round(status["equity_usd"], 2), "lifetime_income_usd": round(status["lifetime_income_usd"], 2),
++        "jacobs_limits": {"pot_usd": float(owner.pot_cap_usd), "pot_source": owner.pot_source,
++                          "max_order_usd": float(owner.max_order_usd),
++                          "max_orders_per_day": int(owner.max_orders_per_day)},
++        "funds_allowed": list(owner.allowlist),
++        "positions": [{"fund": p["symbol"], "usd": p["value_usd"]} for p in status["positions"]][:12],
++        "open_orders": len(status["open_orders"]), "waiting_for_jacobs_approval": len(status["pending_approvals"]),
++        "next_rebalance": status["next_rebalance"], "next_trading_window": status["next_trading_window"],
++        "index_core": status["index_core"],
++    }
++
++
++def build(runtime: Any, fleet: Any, post: Callable[[str], None] | None) -> partners.Partner | None:
++    """Meowth's Partner object, or None when the shared folder is not available."""
++    engine = runtime.engine
++    if external_actions_blocked() or engine.is_dry_run():
++        folder: Path | None = runtime.paths.data / "fleet_rehearsal" / "partners"
++    else:
++        folder = partners.default_folder()
++    if folder is None:
++        return None
++    model = getattr(fleet, "model", None)
++    meter = getattr(fleet, "meter", None)
++
++    def call(system: str, user: str) -> str | None:
++        if model is None or meter is None:
++            return None
++        allow = getattr(meter, "allow_peer", None) or meter.allow
++        if not allow():
++            return None
++        block = getattr(meter, "peer_spend", None)
++        import contextlib
++
++        with (block() if callable(block) else contextlib.nullcontext()):
++            try:
++                messages = [{"role": "user", "content": user}]
++                chat = getattr(model, "chat", None)
++                if chat is not None and callable(getattr(model, "_add_estimate", None)):
++                    try:  # a longer answer than a chat reply: the JSON may carry a written-up proposal
++                        result = chat.generate(system, messages, max_tokens=ANSWER_TOKENS)
++                    finally:
++                        model._add_estimate()
++                else:
++                    result = model(system, messages)
++            except Exception as exc:
++                log.warning("Partner model call failed: %s", type(exc).__name__)
++                meter.record(0, 0)
++                return None
++            try:
++                meter.record(getattr(result, "input_tokens", 0), getattr(result, "output_tokens", 0))
++            except ValueError:
++                meter.record(0, 0)
++        text = getattr(result, "text", None)
++        return text if isinstance(text, str) else None
++
++    def apply(values: dict) -> None:
++        engine.partner_values = dict(values)
++        log.info("Partner settings chosen (in force from the next monthly rebalance): %s",
++                 ", ".join(f"{k}={v}" for k, v in values.items()) or "none (the owner's settings apply)")
++
++    def say(text: str) -> None:
++        if post is not None:
++            post(text)
++        else:
++            log.info("Partner note (no Discord): %s", text[:300])
++
++    return partners.Partner("Meowth", VOICE, call, lambda: knobs(engine), apply, lambda: desk(runtime), say,
++                            folder=folder, log=log)
+diff -ruN -x __pycache__ -x .pytest_cache m161/meowth/partners.py m170/meowth/partners.py
+--- m161/meowth/partners.py	1969-12-31 16:00:00.000000000 -0800
++++ m170/meowth/partners.py	2026-11-21 21:40:19.368481419 -0800
+@@ -0,0 +1,632 @@
++"""Partners: Zapp and Meowth work out strategy together.
++
++This file is the same, byte for byte, in both agents (Zapp/zapp/partners.py, Meowth/meowth/partners.py), like
++roundtable.py and the fleet chat budget file. Standard library only. It knows nothing about Discord, a broker or a chat
++model: each agent hands it four things (a model call, its settings "knobs", a way to apply them, a way to post)
++and this module does the rest the same way for both.
++
++    C:\\AI Agent\\fleet\\partners\\settings.json        the owner's switches (created with the defaults)
++    C:\\AI Agent\\fleet\\partners\\desk_<Agent>.json    what each agent shows the other: money, positions, settings
++    C:\\AI Agent\\fleet\\partners\\talk.jsonl           everything the two have said to each other
++    C:\\AI Agent\\fleet\\partners\\overrides_<Agent>.json  the settings an agent has chosen for itself (+ history)
++    C:\\AI Agent\\fleet\\partners\\changes.jsonl        every change either agent made, with its reason
++    C:\\AI Agent\\fleet\\partners\\proposals\\*.md       strategy and code ideas written up for the owner
++    C:\\AI Agent\\fleet\\partners\\state_<Agent>.json   counters (turns and changes today)
++
++Rules, in plain words:
++  * The owner's own settings are never edited. What an agent chooses is a LAYER on top (overrides_<Agent>.json).
++    Autonomy "off" or "propose" = the layer is ignored and the agent runs on the owner's settings alone.
++  * autonomy "strategy" (the default): an agent may set its own "strategy" knobs, inside the range each knob
++    names. "limits": it may also set its working money limits, and those can only ever be at or BELOW the
++    owner's own limits (the agents enforce that again where the number is used). No knob, no change: a model
++    cannot invent a setting.
++  * Code is never changed by an agent. Ideas for code go to proposals\\ for the owner.
++  * At most max_changes_per_day changes and max_turns_per_day messages per agent and day; every chat-model call
++    goes through the agent's own chat budget. Every change is posted, logged with its reason, and can be undone.
++  * Fail closed: a settings file that cannot be read means autonomy "off".
++"""
++
++from __future__ import annotations
++
++import json
++import math
++import os
++import re
++import sys
++import threading
++import time
++from pathlib import Path
++from typing import Any, Callable, Optional
++
++REVISION = 1
++AGENTS = ("Zapp", "Meowth")
++DEFAULT_FOLDER = r"C:\AI Agent\fleet\partners"
++FOLDER_ENV = "PARTNERS_DIR"
++FLEET_ENV = "FLEET_BUDGET_DIR"          # the fleet's shared folder override: partners\ sits inside it
++AUTONOMY = ("off", "propose", "strategy", "limits")
++DEFAULT_SETTINGS = {
++    "autonomy": "strategy",             # off | propose | strategy | limits
++    "talk": True,                       # the two may talk to each other
++    "share_data": True,                 # each shows the other its desk
++    "max_turns_per_day": 10,            # messages per agent and day
++    "min_minutes_between_turns": 5,
++    "open_every_hours": 3,              # with nothing said for this long, an agent may open a new exchange
++    "max_changes_per_day": 4,           # setting changes per agent and day
++}
++DESK_FRESH_SECONDS = 1800.0
++DESK_EVERY_SECONDS = 60.0
++OPENER_WAIT_SECONDS = 600.0
++TALK_LINES = 14
++SAY_CHARS = 700
++WHY_CHARS = 300
++PROPOSAL_CHARS = 6000
++HISTORY_KEEP = 30
++GROUPS = ("strategy", "limits")
++
++
++def other(agent: str) -> str:
++    return "Meowth" if agent == "Zapp" else "Zapp"
++
++
++def default_folder() -> Optional[Path]:
++    """The shared folder, or None in a test run without an explicit folder (never write to the real one)."""
++    env = os.environ.get(FOLDER_ENV)
++    if env:
++        return Path(env)
++    fleet = os.environ.get(FLEET_ENV)
++    if fleet:
++        return Path(fleet) / "partners"
++    if "pytest" in sys.modules:
++        return None
++    return Path(DEFAULT_FOLDER)
++
++
++# ------------------------------------------------------------------ small file helpers
++def _read_json(path: Path) -> Any:
++    with open(path, encoding="utf-8") as f:
++        return json.load(f)
++
++
++def _write_json(path: Path, obj: Any) -> None:
++    path.parent.mkdir(parents=True, exist_ok=True)
++    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
++    with open(tmp, "w", encoding="utf-8") as f:
++        json.dump(obj, f, indent=1, default=str)
++    os.replace(tmp, path)
++
++
++def _append_line(path: Path, obj: Any) -> None:
++    path.parent.mkdir(parents=True, exist_ok=True)
++    with open(path, "a", encoding="utf-8") as f:
++        f.write(json.dumps(obj, default=str) + "\n")
++
++
++def _tail(path: Path, n: int) -> list:
++    try:
++        with open(path, encoding="utf-8") as f:
++            lines = f.readlines()[-n:]
++    except OSError:
++        return []
++    out = []
++    for line in lines:
++        try:
++            row = json.loads(line)
++        except ValueError:
++            continue
++        if isinstance(row, dict):
++            out.append(row)
++    return out
++
++
++def _one_line(text: Any, limit: int) -> str:
++    return re.sub(r"\s+", " ", str(text if text is not None else "")).strip()[:limit]
++
++
++# ------------------------------------------------------------------ the owner's switches
++def load_settings(folder: Path) -> dict:
++    """The owner's switches. Missing file = the defaults (and the file is created). Unreadable = autonomy off."""
++    path = Path(folder) / "settings.json"
++    if not path.exists():
++        try:
++            _write_json(path, dict(DEFAULT_SETTINGS, note="autonomy: off | propose | strategy | limits"))
++        except OSError:
++            pass
++        return dict(DEFAULT_SETTINGS)
++    try:
++        raw = _read_json(path)
++        if not isinstance(raw, dict):
++            raise ValueError("not an object")
++    except (OSError, ValueError):
++        return dict(DEFAULT_SETTINGS, autonomy="off", talk=False, damaged=True)
++    out = dict(DEFAULT_SETTINGS)
++    if raw.get("autonomy") in AUTONOMY:
++        out["autonomy"] = raw["autonomy"]
++    else:
++        out["autonomy"] = "off"
++    for key in ("talk", "share_data"):
++        if isinstance(raw.get(key), bool):
++            out[key] = raw[key]
++    for key, low, high in (("max_turns_per_day", 0, 200), ("min_minutes_between_turns", 1, 1440),
++                           ("open_every_hours", 1, 168), ("max_changes_per_day", 0, 50)):
++        value = raw.get(key)
++        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
++            out[key] = min(high, max(low, value))
++    return out
++
++
++def set_autonomy(folder: Path, level: str) -> dict:
++    if level not in AUTONOMY:
++        raise ValueError(level)
++    current = load_settings(folder)
++    current.pop("damaged", None)
++    current["autonomy"] = level
++    if level != "off":
++        current["talk"] = True
++    _write_json(Path(folder) / "settings.json", dict(current, note="autonomy: off | propose | strategy | limits"))
++    return current
++
++
++# ------------------------------------------------------------------ desks and talk
++def publish_desk(folder: Path, agent: str, desk: dict, now: float) -> None:
++    _write_json(Path(folder) / f"desk_{agent}.json", {"agent": agent, "time": now, "desk": desk})
++
++
++def read_desk(folder: Path, agent: str, now: float, fresh: float = DESK_FRESH_SECONDS) -> Optional[dict]:
++    try:
++        raw = _read_json(Path(folder) / f"desk_{agent}.json")
++        age = now - float(raw["time"])
++        if not (0 <= age <= fresh) or not isinstance(raw.get("desk"), dict):
++            return None
++        return raw["desk"]
++    except (OSError, ValueError, KeyError, TypeError):
++        return None
++
++
++def talk_append(folder: Path, agent: str, text: str, now: float) -> None:
++    _append_line(Path(folder) / "talk.jsonl", {"time": now, "from": agent, "text": _one_line(text, SAY_CHARS)})
++
++
++def talk_tail(folder: Path, n: int = TALK_LINES) -> list:
++    return [r for r in _tail(Path(folder) / "talk.jsonl", n) if r.get("from") in AGENTS and r.get("text")]
++
++
++# ------------------------------------------------------------------ knobs: what an agent may set for itself
++def _knob_ok(knob: dict) -> bool:
++    return (isinstance(knob, dict) and knob.get("type") in ("int", "float", "choice")
++            and knob.get("group") in GROUPS)
++
++
++def check_value(knob: dict, value: Any) -> tuple[Any, Optional[str]]:
++    """(the value in the knob's own type, None) or (None, why it is refused). Out of range is refused, not bent."""
++    if not _knob_ok(knob):
++        return None, "not a setting"
++    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
++        return None, "not a number"
++    if knob["type"] == "choice":
++        choices = list(knob.get("choices") or ())
++        return (int(value), None) if value in choices and float(value) == int(value) else (None, f"not one of {choices}")
++    low, high = float(knob.get("min", -math.inf)), float(knob.get("max", math.inf))
++    if knob["type"] == "int":
++        if float(value) != int(value):
++            return None, "not a whole number"
++        value = int(value)
++    else:
++        value = float(value)
++    if not (low <= value <= high):
++        return None, f"outside {knob.get('min')} to {knob.get('max')}"
++    return value, None
++
++
++def allowed_groups(autonomy: str) -> tuple:
++    return {"strategy": ("strategy",), "limits": ("strategy", "limits")}.get(autonomy, ())
++
++
++def check_changes(spec: dict, changes: Any, autonomy: str) -> tuple[dict, list]:
++    """Sort a model's wished changes into (accepted {name: value}, refused [text])."""
++    accepted, refused = {}, []
++    if not isinstance(changes, dict):
++        return accepted, refused
++    groups = allowed_groups(autonomy)
++    for name, value in list(changes.items())[:12]:
++        knob = spec.get(name) if isinstance(name, str) else None
++        if knob is None or not _knob_ok(knob):
++            refused.append(f"{_one_line(name, 40)}: not a setting I can change")
++            continue
++        if knob["group"] not in groups:
++            refused.append(f"{name}: the owner has not given me that freedom")
++            continue
++        clean, why = check_value(knob, value)
++        if why:
++            refused.append(f"{name}: {why}")
++        elif clean != knob.get("value"):
++            accepted[name] = clean
++    return accepted, refused
++
++
++def load_overrides(folder: Path, agent: str) -> dict:
++    try:
++        raw = _read_json(Path(folder) / f"overrides_{agent}.json")
++        if isinstance(raw, dict) and isinstance(raw.get("values"), dict):
++            return {"values": dict(raw["values"]), "history": list(raw.get("history") or [])}
++    except (OSError, ValueError):
++        pass
++    return {"values": {}, "history": []}
++
++
++def effective(folder: Optional[Path], agent: str, spec: dict, settings: Optional[dict] = None) -> dict:
++    """The agent's own chosen settings that count RIGHT NOW: only knobs in `spec`, only values still inside
++    their range, only the groups the owner's autonomy level allows. Anything else is silently left out, so the
++    owner's own setting applies for it. {} when autonomy is off or propose."""
++    if folder is None:
++        return {}
++    settings = settings if settings is not None else load_settings(folder)
++    groups = allowed_groups(settings.get("autonomy", "off"))
++    if not groups:
++        return {}
++    out = {}
++    for name, value in load_overrides(folder, agent)["values"].items():
++        knob = spec.get(name)
++        if knob is None or not _knob_ok(knob) or knob["group"] not in groups:
++            continue
++        clean, why = check_value(knob, value)
++        if why is None:
++            out[name] = clean
++    return out
++
++
++def store_changes(folder: Path, agent: str, accepted: dict, before: dict, why: str, now: float) -> None:
++    data = load_overrides(folder, agent)
++    old = dict(data["values"])
++    data["values"].update(accepted)
++    data["history"] = (data["history"] + [{"time": now, "was": old, "why": _one_line(why, WHY_CHARS)}])[-HISTORY_KEEP:]
++    _write_json(Path(folder) / f"overrides_{agent}.json", data)
++    _append_line(Path(folder) / "changes.jsonl",
++                 {"time": now, "agent": agent, "changes": accepted,
++                  "before": {k: before.get(k) for k in accepted}, "why": _one_line(why, WHY_CHARS)})
++
++
++def undo(folder: Path, agent: str, now: float, everything: bool = False) -> Optional[dict]:
++    """Take back the agent's last change (or all of them). Returns the values now in force, None if nothing."""
++    data = load_overrides(folder, agent)
++    if everything:
++        if not data["values"]:
++            return None
++        data["history"] = (data["history"] + [{"time": now, "was": dict(data["values"]), "why": "owner: reset"}])[-HISTORY_KEEP:]
++        data["values"] = {}
++    else:
++        if not data["history"]:
++            return None
++        data["values"] = dict(data["history"].pop().get("was") or {})
++    _write_json(Path(folder) / f"overrides_{agent}.json", data)
++    _append_line(Path(folder) / "changes.jsonl", {"time": now, "agent": agent, "undo": "all" if everything else "last",
++                                                  "now": data["values"]})
++    return data["values"]
++
++
++def drop_override(folder: Optional[Path], agent: str, name: str) -> None:
++    """The owner set this himself: the agent's own choice for it no longer stands."""
++    if folder is None:
++        return
++    data = load_overrides(folder, agent)
++    if name in data["values"]:
++        del data["values"][name]
++        _write_json(Path(folder) / f"overrides_{agent}.json", data)
++
++
++def write_proposal(folder: Path, agent: str, proposal: Any, now: float) -> Optional[Path]:
++    if not isinstance(proposal, dict):
++        return None
++    title = _one_line(proposal.get("title"), 120)
++    body = str(proposal.get("body") or "").strip()[:PROPOSAL_CHARS]
++    if not title or len(body) < 40:
++        return None
++    kind = proposal.get("kind") if proposal.get("kind") in ("strategy", "code") else "strategy"
++    stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(now))
++    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:50] or "idea"
++    path = Path(folder) / "proposals" / f"{stamp}-{agent.lower()}-{kind}-{slug}.md"
++    path.parent.mkdir(parents=True, exist_ok=True)
++    with open(path, "w", encoding="utf-8") as f:
++        f.write(f"# {title}\n\nFrom {agent}, {time.strftime('%Y-%m-%d %H:%M', time.localtime(now))}. Kind: {kind}.\n"
++                "Nothing here has been applied. Code changes are only ever made by the owner's release process.\n\n"
++                f"{body}\n")
++    return path
++
++
++# ------------------------------------------------------------------ the prompt and the answer
++def knob_lines(spec: dict, autonomy: str) -> str:
++    groups = allowed_groups(autonomy)
++    lines = []
++    for name, knob in spec.items():
++        if not _knob_ok(knob):
++            continue
++        if knob["type"] == "choice":
++            span = "one of " + ", ".join(str(c) for c in knob.get("choices") or ())
++        else:
++            span = f"{knob.get('min')} to {knob.get('max')}" + (", whole number" if knob["type"] == "int" else "")
++        free = "you may change it" if knob["group"] in groups else "the owner's (propose a change instead)"
++        lines.append(f"- {name} = {knob.get('value')} ({span}; {free}): {knob.get('what', '')}")
++    return "\n".join(lines) or "(none)"
++
++
++def build_prompt(agent: str, voice: str, my_desk: dict, partner_desk: Optional[dict], talk: list, spec: dict,
++                 settings: dict, turns_left: int, changes_left: int, now: float) -> tuple[str, str]:
++    partner = other(agent)
++    autonomy = settings.get("autonomy", "off")
++    system = (
++        f"You are {agent}. {voice}\n"
++        f"{partner} is your best friend and trusted partner. You both trade Jacob's real money in separate accounts "
++        f"({'crypto' if agent == 'Zapp' else 'stock funds'} for you). Jacob has asked the two of you to work out "
++        "strategy TOGETHER: share what you see, react to each other's situation, and aim for the most profit that "
++        "his risk limits allow. Be concrete and honest, admit losses and doubts, and disagree when you disagree.\n"
++        "You answer with ONE JSON object and nothing else:\n"
++        '{"say": "what you tell your partner (plain text, at most 600 characters; \\"\\" to let the talk rest)",\n'
++        ' "changes": {"setting_name": new_number},   // optional: your OWN settings only, from the list you are given\n'
++        ' "why": "one sentence: the reason for the changes",\n'
++        ' "proposal": {"title": "...", "kind": "strategy" or "code", "body": "a full write-up for Jacob"}  // optional\n'
++        "}\n"
++        "Rules: change a setting only for a reason you can state from the data in front of you; small steps beat "
++        "big swings; a setting outside its range is refused. You cannot change code, your partner's settings or "
++        "Jacob's limits: write a proposal for those (a code proposal should say what to change and how to test it). "
++        "Money cannot move between your two accounts; if one of you should have more, propose the transfer to Jacob. "
++        "Do not repeat what was already said. If nothing useful is left to say, answer {\"say\": \"\"}."
++    )
++    said = "\n".join(f"[{time.strftime('%m-%d %H:%M', time.localtime(float(r.get('time') or 0)))}] {r['from']}: {r['text']}"
++                     for r in talk) or "(nothing yet: you open)"
++    user = (
++        f"Now: {time.strftime('%Y-%m-%d %H:%M', time.localtime(now))} (your PC's local time).\n\n"
++        f"YOUR DESK ({agent}):\n{json.dumps(my_desk, default=str)[:3500]}\n\n"
++        f"{partner.upper()}'S DESK:\n"
++        + (json.dumps(partner_desk, default=str)[:3500] if partner_desk else "(not shared right now)")
++        + f"\n\nYOUR SETTINGS (freedom level: {autonomy}):\n{knob_lines(spec, autonomy)}\n\n"
++        f"You may still change settings {max(0, changes_left)} time(s) today and speak {max(0, turns_left)} more "
++        f"time(s) today.\n\nTHE TALK SO FAR:\n{said}\n\nYour JSON answer:"
++    )
++    return system, user
++
++
++def parse_decision(text: Any) -> Optional[dict]:
++    """The model's JSON answer as a dict with clean 'say', 'changes', 'why', 'proposal'; None if unusable."""
++    if not isinstance(text, str):
++        return None
++    start, end = text.find("{"), text.rfind("}")
++    if start < 0 or end <= start:
++        return None
++    try:
++        raw = json.loads(text[start:end + 1])
++    except ValueError:
++        return None
++    if not isinstance(raw, dict):
++        return None
++    return {"say": _one_line(raw.get("say"), SAY_CHARS) if isinstance(raw.get("say"), str) else "",
++            "changes": raw.get("changes") if isinstance(raw.get("changes"), dict) else {},
++            "why": _one_line(raw.get("why"), WHY_CHARS) if isinstance(raw.get("why"), str) else "",
++            "proposal": raw.get("proposal") if isinstance(raw.get("proposal"), dict) else None}
++
++
++# ------------------------------------------------------------------ one agent's side
++class Partner:
++    """One agent's side of the partnership. Call tick() often (every loop round); it never raises.
++
++    call(system, user) -> text or None     one chat-model call through the agent's own budget (may block)
++    knobs() -> {name: knob}                the settings this agent may hold, with their value in force now
++    apply(values) -> None                  put the agent's own layer of settings in force (all of it, {} = none)
++    desk() -> dict                         what to show the partner
++    say(text) -> None                      post to the owner's channel
++    """
++
++    def __init__(self, agent: str, voice: str, call: Callable[[str, str], Optional[str]],
++                 knobs: Callable[[], dict], apply: Callable[[dict], None], desk: Callable[[], dict],
++                 say: Callable[[str], None], folder: Optional[Path] = None,
++                 clock: Callable[[], float] = time.time, background: bool = True, log: Any = None) -> None:
++        if agent not in AGENTS:
++            raise ValueError(agent)
++        self.agent, self.voice = agent, voice
++        self._call, self._knobs, self._apply, self._desk, self._say = call, knobs, apply, desk, say
++        self.folder = Path(folder) if folder is not None else default_folder()
++        self.clock, self.background, self.log = clock, background, log
++        self._desk_at = 0.0
++        self._born = self.clock()
++        self._thread: Optional[threading.Thread] = None
++        self._result: list = []
++        self._applied: Optional[dict] = None
++        self._lock = threading.Lock()
++
++    # ---- helpers
++    def _warn(self, text: str) -> None:
++        if self.log is not None:
++            try:
++                self.log.warning(text)
++            except Exception:
++                pass
++
++    def _post(self, text: str) -> None:
++        try:
++            self._say(text[:1500])
++        except Exception as exc:
++            self._warn(f"Partner note could not be posted ({type(exc).__name__}).")
++
++    def _state(self, now: float) -> dict:
++        day = time.strftime("%Y-%m-%d", time.localtime(now))
++        try:
++            raw = _read_json(self.folder / f"state_{self.agent}.json")
++            if isinstance(raw, dict) and raw.get("day") == day:
++                return raw
++        except (OSError, ValueError):
++            pass
++        return {"day": day, "turns": 0, "changes": 0, "last_turn": 0.0, "seen": 0.0}
++
++    def _save_state(self, state: dict) -> None:
++        try:
++            _write_json(self.folder / f"state_{self.agent}.json", state)
++        except OSError as exc:
++            self._warn(f"Partner counters could not be saved ({type(exc).__name__}).")
++
++    def settings(self) -> dict:
++        return load_settings(self.folder) if self.folder is not None else dict(DEFAULT_SETTINGS, autonomy="off", talk=False)
++
++    # ---- the layer of own settings
++    def refresh(self) -> dict:
++        """Put the agent's own layer in force (or take it out when the owner lowered the freedom). Cheap."""
++        if self.folder is None:
++            return {}
++        try:
++            values = effective(self.folder, self.agent, self._knobs(), self.settings())
++        except Exception as exc:
++            self._warn(f"Partner settings could not be read ({type(exc).__name__}); the owner's settings apply.")
++            values = {}
++        if values != self._applied:
++            try:
++                self._apply(dict(values))
++                self._applied = dict(values)
++            except Exception as exc:
++                self._warn(f"Partner settings could not be applied ({type(exc).__name__}).")
++        return values
++
++    # ---- the round
++    def tick(self) -> None:
++        try:
++            self._tick()
++        except Exception as exc:        # the partnership must never disturb trading
++            self._warn(f"Partner step failed ({type(exc).__name__}: {exc}).")
++
++    def _tick(self) -> None:
++        if self.folder is None:
++            return
++        now = self.clock()
++        settings = self.settings()
++        self.refresh()
++        if settings["autonomy"] == "off":
++            return
++        if settings["share_data"] and now - self._desk_at >= DESK_EVERY_SECONDS:
++            self._desk_at = now
++            publish_desk(self.folder, self.agent, self._desk(), now)
++        with self._lock:
++            done = self._result.pop() if self._result else None
++        if done is not None:
++            self._finish(done[0], settings, now)
++        if self._thread is not None and self._thread.is_alive():
++            return
++        self._thread = None
++        if settings["talk"] and self._due(settings, now):
++            self._start(settings, now)
++
++    def _due(self, settings: dict, now: float) -> bool:
++        state = self._state(now)
++        if state["turns"] >= settings["max_turns_per_day"]:
++            return False
++        if now - float(state.get("last_turn") or 0) < settings["min_minutes_between_turns"] * 60:
++            return False
++        if read_desk(self.folder, other(self.agent), now) is None:
++            return False                # the partner is not there (or shows nothing): nobody to talk with
++        talk = talk_tail(self.folder, TALK_LINES)
++        # Opening a new exchange: Zapp goes first; Meowth only when Zapp has not after OPENER_WAIT more seconds,
++        # so the two do not both open at the same moment.
++        wait = 0.0 if self.agent == AGENTS[0] else OPENER_WAIT_SECONDS
++        if not talk:
++            return now - self._born >= wait
++        last = talk[-1]
++        said_at = float(last.get("time") or 0)
++        if last["from"] != self.agent and said_at > float(state.get("seen") or 0):
++            return True                 # the partner said something this agent has not answered (or rested on) yet
++        return now - said_at >= settings["open_every_hours"] * 3600 + wait
++
++    def _start(self, settings: dict, now: float) -> None:
++        state = self._state(now)
++        state["turns"] += 1             # counted when the call starts: a failing model cannot loop
++        state["last_turn"] = now
++        talk = talk_tail(self.folder)
++        state["seen"] = max([float(r.get("time") or 0) for r in talk] or [0.0])     # answering "" lets the talk rest
++        self._save_state(state)
++        spec = self._knobs()
++        partner_desk = read_desk(self.folder, other(self.agent), now) if settings["share_data"] else None
++        system, user = build_prompt(self.agent, self.voice, self._desk(), partner_desk, talk,
++                                    spec, settings, settings["max_turns_per_day"] - state["turns"],
++                                    settings["max_changes_per_day"] - state["changes"], now)
++
++        def work() -> None:
++            try:
++                answer = self._call(system, user)
++            except Exception as exc:
++                self._warn(f"Partner model call failed ({type(exc).__name__}).")
++                answer = None
++            with self._lock:
++                self._result.append((answer,))
++
++        if self.background:
++            self._thread = threading.Thread(target=work, name=f"{self.agent.lower()}-partner", daemon=True)
++            self._thread.start()
++        else:
++            work()
++
++    def _finish(self, answer: Optional[str], settings: dict, now: float) -> None:
++        decision = parse_decision(answer)
++        if decision is None:
++            return
++        partner = other(self.agent)
++        if decision["say"]:
++            talk_append(self.folder, self.agent, decision["say"], now)
++            self._post(f"🤝 {self.agent} → {partner}: {decision['say']}")
++        if decision["changes"]:
++            self._change(decision, settings, now)
++        if decision["proposal"]:
++            try:
++                path = write_proposal(self.folder, self.agent, decision["proposal"], now)
++            except OSError:
++                path = None
++            if path is not None:
++                self._post(f"📝 {self.agent} wrote up an idea for you ({decision['proposal'].get('kind', 'strategy')}): "
++                           f"**{_one_line(decision['proposal'].get('title'), 120)}**\n"
++                           f"{_one_line(decision['proposal'].get('body'), 500)}\n"
++                           f"Full text: {path}. Nothing was changed.")
++
++    def _change(self, decision: dict, settings: dict, now: float) -> None:
++        spec = self._knobs()
++        accepted, refused = check_changes(spec, decision["changes"], settings["autonomy"])
++        if settings["autonomy"] == "propose" and decision["changes"]:
++            wished = ", ".join(f"{k} → {v}" for k, v in list(decision["changes"].items())[:8])
++            self._post(f"💡 {self.agent} would change its settings ({_one_line(wished, 300)}): "
++                       f"{decision['why'] or 'no reason given'}. Not applied: you have me on 'propose'.")
++            return
++        if not accepted:
++            if refused:
++                self._warn(f"Partner changes refused: {'; '.join(refused)[:300]}")
++            return
++        state = self._state(now)
++        if state["changes"] >= settings["max_changes_per_day"]:
++            self._warn("Partner change not made: today's number of changes is used up.")
++            return
++        if not decision["why"]:
++            self._warn("Partner change not made: no reason was given.")
++            return
++        before = {k: spec[k].get("value") for k in accepted}
++        store_changes(self.folder, self.agent, accepted, before, decision["why"], now)
++        state["changes"] += 1
++        self._save_state(state)
++        self.refresh()
++        listed = ", ".join(f"{k} {before[k]} → {v}" for k, v in accepted.items())
++        self._post(f"⚙️ {self.agent} changed its own settings: {listed}\nWhy: {decision['why']}\n"
++                   f"Undo: `!partner undo {self.agent.lower()}` in #zapp (your own settings are untouched underneath).")
++
++
++def status_text(folder: Optional[Path], now: float) -> str:
++    """For the owner: the freedom level and what each agent has chosen for itself."""
++    if folder is None:
++        return "Partners: off (no shared folder in this run)."
++    s = load_settings(folder)
++    names = {"off": "off: each runs on your settings alone, no talk",
++             "propose": "propose only: they talk and suggest, nothing changes without you",
++             "strategy": "strategy: each may change its own strategy settings; your money limits are fixed",
++             "limits": "limits: each may also set its working money limits, never above yours"}
++    lines = [f"🤝 **Partners** - freedom: {names[s['autonomy']]}"
++             + (" (settings file unreadable!)" if s.get("damaged") else "")]
++    for agent in AGENTS:
++        data = load_overrides(folder, agent)
++        desk = read_desk(folder, agent, now)
++        chosen = ", ".join(f"{k}={v}" for k, v in data["values"].items()) or "nothing (your settings)"
++        lines.append(f"• {agent}: {'here' if desk is not None else 'not sharing right now'}; has chosen: {chosen}")
++    talk = talk_tail(folder, 3)
++    if talk:
++        lines.append("Last said: " + " | ".join(f"{r['from']}: {_one_line(r['text'], 140)}" for r in talk))
++    lines.append("`!partner off|propose|strategy|limits` sets the freedom; `!partner undo zapp|meowth` takes back "
++                 "the last change; `!partner reset zapp|meowth` takes back all of them.")
++    return "\n".join(lines)[:1900]
+diff -ruN -x __pycache__ -x .pytest_cache m161/meowth/runner.py m170/meowth/runner.py
+--- m161/meowth/runner.py	2026-11-21 20:16:08.620000642 -0800
++++ m170/meowth/runner.py	2026-11-21 21:41:16.731115971 -0800
+@@ -271,6 +271,7 @@
+         self._notices: dict[str, str] = {}
+         self._equity_day: str | None = None  # the UTC day the equity_usd fleet metric is known to be written
+         self._equity_try: float | None = None
++        self.partner: Any = None  # 1.7.0: Meowth's side of the partnership with Zapp (partner_side.build), or None
+         self.last_tick_done = time.monotonic()  # 1.4.0: the heartbeat is held back when this stops moving
+ 
+     # ------------------------------------------------------------------ small helpers
+@@ -679,6 +680,7 @@
+             ("last month's notice", lambda: self.month_end_notice(now)),
+             ("monthly rebalance", lambda: self.monthly(now)),
+             ("daily snapshot and backup", lambda: self.daily(now)),
++            ("partner desk and talk", lambda: self.partner.tick() if self.partner is not None else None),
+         )
+         for name, step in steps:
+             try:
+@@ -917,6 +919,15 @@
+         notify = discord.notify if discord.enabled else None
+         runtime.engine.notify = notify
+         loop = Loop(runtime, notify=notify)
++        try:  # 1.7.0: Zapp and Meowth as partners; optional, trading goes on without it
++            from . import partner_side
++
++            loop.partner = partner_side.build(runtime, fleet, notify)
++            if loop.partner is not None:
++                loop.partner.refresh()
++                log.info("Partners: on (freedom: %s; shared folder %s)", loop.partner.settings()["autonomy"], loop.partner.folder)
++        except Exception as exc:
++            log.warning("Partners could not be set up (%s); trading is not affected", type(exc).__name__)
+         beat["loop"], beat["ledger"] = loop, runtime.ledger
+         ticks = 0
+         while not stop_event.is_set():

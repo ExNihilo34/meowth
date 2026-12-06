@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>Meowth</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/vendor/uPlot.min.css">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the dashboard</a>
+
+<header class="rail">
+  <div class="rail-id">
+    <span class="name">Meowth</span>
+    <span id="mode-badge" class="badge" role="status">Connecting</span>
+    <span id="dry-badge" class="badge badge-quiet" hidden>Dry run: nothing is traded</span>
+  </div>
+  <div class="rail-state">
+    <span id="run-state" class="run-state" role="status"></span>
+    <button id="stop-button" class="btn" type="button" hidden>Stop buying</button>
+    <button id="resume-button" class="btn btn-solid" type="button" hidden>Resume buying</button>
+  </div>
+</header>
+
+<div id="stopped-strip" class="strip" role="alert" hidden>
+  <span class="strip-mark" aria-hidden="true">■</span>
+  <span>Stopped. Meowth places no new buys until you press Resume buying. Selling and Liquidate still work.</span>
+</div>
+<div id="attention-strip" class="strip" role="alert" hidden>
+  <span class="strip-mark" aria-hidden="true">■</span>
+  <div>
+    <strong>Needs your attention. Meowth places no new buys until this is cleared.</strong>
+    <ul id="attention-list" class="plain-list"></ul>
+    <span>Compare with the Robinhood app. Details are in the NEEDS_ATTENTION file in Meowth's folder.</span>
+  </div>
+</div>
+<div id="paused-strip" class="strip" role="alert" hidden>
+  <span class="strip-mark" aria-hidden="true">■</span>
+  <span id="paused-text"></span>
+</div>
+<div id="notice" class="strip strip-quiet" role="status" hidden></div>
+<ul id="notes" class="notes" hidden></ul>
+
+<main id="main">
+
+  <section id="locked" class="locked" hidden>
+    <h1>This page needs its access key</h1>
+    <p>Open the dashboard with <strong>open_dashboard.bat</strong> (or run
+      <code>python -m meowth open</code>). That address carries the key for this session.</p>
+  </section>
+
+  <div id="cockpit" hidden>
+
+    <section class="money" aria-label="Money">
+      <div class="income">
+        <h1 class="label" id="income-label">Lifetime income</h1>
+        <p id="income" class="hero" aria-labelledby="income-label">$0.00</p>
+        <p id="income-note" class="sub">Realized profit and loss plus dividends. Deposits never count.</p>
+      </div>
+      <div class="pot">
+        <div class="pot-head">
+          <h2 class="label">The pot</h2>
+          <p id="pot-caption" class="sub"></p>
+        </div>
+        <div id="pot-meter" class="meter" role="img" aria-label="Share of the pot cap that is invested">
+          <div id="pot-fill" class="meter-fill"></div>
+        </div>
+        <dl class="figures">
+          <div><dt>Money at work</dt><dd id="invested">$0.00</dd></div>
+          <div><dt>Funds available</dt><dd id="cash">$0.00</dd></div>
+          <div><dt>Equity</dt><dd id="equity">$0.00</dd></div>
+          <div><dt>Not yet realized</dt><dd id="unrealized">$0.00</dd></div>
+        </dl>
+        <p id="core-note" class="sub"></p>
+      </div>
+    </section>
+
+    <div class="columns">
+      <div class="col-main">
+
+        <section id="approvals-panel" class="panel" aria-labelledby="approvals-title">
+          <div class="panel-head">
+            <h2 id="approvals-title">Waiting for your approval</h2>
+            <span id="approvals-count" class="count"></span>
+          </div>
+          <p id="phone-note" class="sub" hidden></p>
+          <p id="approvals-empty" class="empty">Nothing is waiting. When Meowth wants to place an order that needs your yes, it appears here.</p>
+          <ul id="approvals-list" class="approvals"></ul>
+        </section>
+
+        <section id="orders-panel" class="panel" aria-labelledby="orders-title" hidden>
+          <div class="panel-head">
+            <h2 id="orders-title">Open orders</h2>
+            <span id="orders-count" class="count"></span>
+          </div>
+          <p class="sub">Sent to the broker and not finished yet. Their money is set aside, and no second order for the same fund is sent.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Fund</th>
+                  <th scope="col">Order</th>
+                  <th scope="col" class="num">About</th>
+                  <th scope="col">Sent</th>
+                  <th scope="col">Where it stands</th>
+                </tr>
+              </thead>
+              <tbody id="orders-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="positions-title">
+          <div class="panel-head">
+            <h2 id="positions-title">Positions</h2>
+            <div id="liquidate-all" class="confirm-slot"></div>
+          </div>
+          <p id="positions-empty" class="empty">No positions. All of the pot is cash.</p>
+          <div class="table-wrap">
+            <table id="positions-table" hidden>
+              <thead>
+                <tr>
+                  <th scope="col">Fund</th>
+                  <th scope="col" class="num">Shares</th>
+                  <th scope="col" class="num">Price</th>
+                  <th scope="col" class="num">Worth</th>
+                  <th scope="col" class="num">Cost</th>
+                  <th scope="col" class="num">Gain or loss</th>
+                  <th scope="col"><span class="visually-hidden">Sell</span></th>
+                </tr>
+              </thead>
+              <tbody id="positions-body"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="charts-title">
+          <div class="panel-head">
+            <h2 id="charts-title">Over time</h2>
+            <div class="filters" role="group" aria-label="Time range for all three charts">
+              <button type="button" class="chip" data-range="30">30 days</button>
+              <button type="button" class="chip" data-range="90">90 days</button>
+              <button type="button" class="chip" data-range="365">1 year</button>
+              <button type="button" class="chip" data-range="0" aria-pressed="true">All</button>
+              <button type="button" class="chip chip-toggle" id="table-toggle" aria-pressed="false">Show as table</button>
+            </div>
+          </div>
+          <p id="charts-note" class="sub"></p>
+          <p id="prices-note" class="sub"></p>
+
+          <figure class="chart">
+            <figcaption>
+              <span class="chart-title">Equity</span>
+              <span class="chart-sub">Cash plus positions, beside the same deposits held in the S&amp;P 500 fund</span>
+            </figcaption>
+            <div class="legend" aria-hidden="true">
+              <span class="key"><i class="swatch swatch-a"></i>Meowth</span>
+              <span class="key"><i class="swatch swatch-b"></i>S&amp;P 500 benchmark</span>
+            </div>
+            <div id="chart-equity" class="plot"></div>
+            <div id="table-equity" class="chart-table" hidden></div>
+          </figure>
+
+          <figure class="chart">
+            <figcaption>
+              <span class="chart-title">Lifetime income</span>
+              <span class="chart-sub">Realized profit and loss plus dividends</span>
+            </figcaption>
+            <div id="chart-income" class="plot"></div>
+            <div id="table-income" class="chart-table" hidden></div>
+          </figure>
+
+          <figure class="chart">
+            <figcaption>
+              <span class="chart-title">S&amp;P 500 benchmark</span>
+              <span class="chart-sub">What the same deposits would be worth if simply held in SPY</span>
+            </figcaption>
+            <div id="chart-benchmark" class="plot"></div>
+            <div id="table-benchmark" class="chart-table" hidden></div>
+          </figure>
+        </section>
+      </div>
+
+      <div class="col-side">
+        <section class="panel" aria-labelledby="summary-title">
+          <div class="panel-head"><h2 id="summary-title">Summary</h2></div>
+          <form id="summary-form" class="summary-form">
+            <label>From <input type="date" id="summary-start" required></label>
+            <label>To <input type="date" id="summary-end" required></label>
+            <button class="btn" type="submit">Summarize these dates</button>
+          </form>
+          <p id="summary-text" class="summary-text" aria-live="polite"></p>
+          <dl id="summary-figures" class="summary-figures" hidden></dl>
+        </section>
+
+        <section class="panel" aria-labelledby="activity-title">
+          <div class="panel-head">
+            <h2 id="activity-title">Activity</h2>
+            <label class="filter-label">Show
+              <select id="activity-kind">
+                <option value="">everything</option>
+              </select>
+            </label>
+          </div>
+          <p id="activity-empty" class="empty" hidden>No activity of this kind yet.</p>
+          <ol id="activity-list" class="activity" reversed></ol>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <span id="updated"></span>
+  <span>Runs only on this PC. Trading can lose money; past results do not predict future results.</span>
+</footer>
+
+<script src="/static/vendor/uPlot.iife.min.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+"""1.9.8: holdings moved into Meowth's account that are NOT on the owner's allow-list.
+
+Before 1.9.8 such shares raised NEEDS_ATTENTION and stopped every new buy until the owner edited config.toml
+(owner, 2026-12-06: "please ensure that this does not occur again in the future"). Now, with
+adopt_transfers = true, the engine takes them into the books like listed ones and writes them here:
+
+    <home>/data/adopted_symbols.json
+    {"adopted": {"NIO": {"ts": "...", "quantity": 50.0, "price": 2.39}},
+     "pending": {"XYZ": "2026-12-06T00:00:00+00:00"}}
+
+"adopted" symbols are added to the allow-list and to optional_funds every time config.toml is loaded
+(merge_into), so the rule judges them on the monthly history they have (the 1.9.2 young-fund rule): with
+2 or more month-end closes they are ranked, kept or sold like anything else; with fewer they are held as
+they are and kept out of the pot. config.toml itself is never changed.
+
+"pending" symbols are ones Robinhood shows more shares of than the books, but for which no usable price
+could be read yet. They are tried again at every check, and they do not raise NEEDS_ATTENTION until
+GRACE_DAYS have passed since they were first seen.
+"""
+from __future__ import annotations
+
+import dataclasses
+import json
+import logging
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from .util import atomic_write_json, parse_ts
+
+log = logging.getLogger(__name__)
+
+FILE_NAME = "adopted_symbols.json"
+GRACE_DAYS = 3
+
+
+def path(home: str | Path) -> Path:
+    return Path(home) / "data" / FILE_NAME
+
+
+def load(home: str | Path) -> dict[str, dict]:
+    """The file's contents; an empty record when it is missing or cannot be read (never raises)."""
+    record: dict[str, dict] = {"adopted": {}, "pending": {}}
+    try:
+        raw = json.loads(path(home).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return record
+    except (OSError, ValueError) as exc:
+        log.warning("%s could not be read (%s); treated as empty", FILE_NAME, exc)
+        return record
+    if isinstance(raw, dict):
+        for key in record:
+            if isinstance(raw.get(key), dict):
+                record[key] = {str(k): v for k, v in raw[key].items() if isinstance(k, str) and k}
+    return record
+
+
+def save(home: str | Path, record: dict[str, dict]) -> None:
+    target = path(home)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(target, record)
+
+
+def symbols(home: str | Path) -> tuple[str, ...]:
+    """The adopted off-list symbols, sorted."""
+    return tuple(sorted(load(home)["adopted"]))
+
+
+def record_adopted(home: str | Path, symbol: str, quantity: float, price: float, ts: str) -> None:
+    record = load(home)
+    record["pending"].pop(symbol, None)
+    entry = record["adopted"].setdefault(symbol, {"ts": ts})
+    entry.update({"quantity": float(quantity), "price": float(price)})
+    save(home, record)
+
+
+def note_pending(home: str | Path, symbol: str, ts: str) -> str:
+    """Remember when extra shares of `symbol` without a usable price were first seen; returns that time."""
+    record = load(home)
+    first = record["pending"].get(symbol)
+    if not isinstance(first, str):
+        record["pending"][symbol] = first = ts
+        save(home, record)
+    return first
+
+
+def clear_pending(home: str | Path, symbol: str) -> None:
+    record = load(home)
+    if record["pending"].pop(symbol, None) is not None:
+        save(home, record)
+
+
+def in_grace(home: str | Path, symbol: str, moment: datetime) -> bool:
+    """True while extra shares of `symbol` are waiting for a price and were first seen under GRACE_DAYS ago."""
+    first = load(home)["pending"].get(symbol)
+    if not isinstance(first, str):
+        return False
+    try:
+        return moment - parse_ts(first) < timedelta(days=GRACE_DAYS)
+    except (TypeError, ValueError):
+        return False
+
+
+def merge_into(cfg: Any, extra: tuple[str, ...]) -> Any:
+    """A copy of the owner's settings with the adopted symbols on the allow-list and judged as optional funds.
+
+    Symbols already on the allow-list are left exactly as the owner set them (a listed company stays a company).
+    """
+    new = tuple(symbol for symbol in extra if symbol not in set(cfg.allowlist))
+    if not new:
+        return cfg
+    return dataclasses.replace(
+        cfg,
+        allowlist=tuple(cfg.allowlist) + new,
+        optional_funds=tuple(cfg.optional_funds) + new,
+    )

@@ -1,0 +1,11 @@
+# Meowth 1.3.0
+# Needed at run time (time zone data for zoneinfo on Windows):
+tzdata>=2024.1
+
+# From 1.3.0 these two are installed with every version, so a new version never loses them:
+# Approve/Deny buttons on your phone, and chat in #meowth and #break_room
+discord.py>=2.4
+# the connection to Robinhood's Trading MCP server (real prices in practice mode, and live trading)
+mcp>=2.3
+
+# Chat calls the Anthropic API with the standard library: no AI SDK is needed.

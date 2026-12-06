@@ -1,0 +1,57 @@
+{
+  "locked_at": "2026-11-12",
+  "version": "1.1.0",
+  "contract_sha256": "1bc8279516b4cab0733c9e429421b8115ccd30d8874bc9b091a395bd082c2f71",
+  "acceptance": {
+    "test_acceptance_approvals.py": "0b791f8667b16464b7c3b771524689b27d4fcafeef5dfd78d8a58cec1fa2d893",
+    "test_acceptance_brokers.py": "d5c5609bab8d13096754f0d72df3183067cd1a3e6aa00a37a388849d07d5b0d1",
+    "test_acceptance_cli_heartbeat_backtest.py": "8ad87263598c701f377dd2b9b4d77445d78770f6ef5ce977b82a48a2b2871c4f",
+    "test_acceptance_config.py": "588af762ae0fe8cd69acfcacb7bf0fa7e890c3c959a007200b2750d804dcad34",
+    "test_acceptance_dashboard.py": "08b775f820540ca5782c357ca1326cd9a2fb562217dfbe4b4624aa9752da16ba",
+    "test_acceptance_engine.py": "a387b6e9a398a8998691e7fc7656c64f126a257cf2cbda6902c5062e199460be",
+    "test_acceptance_ledger.py": "2842e06a68e7dd59772e10aee1a1a87f2fac835c0c73741d936aca4919e2650d",
+    "test_acceptance_live_gate.py": "4b5cad727df17938be5bbefd013ec1e869e89119676cd15605a59dfbfb5b35c7",
+    "test_acceptance_risk.py": "2ba8e790cc9023d3d30ba1f3bf76863276ecc0733f2aeccd831d5c4e52ce3005",
+    "test_acceptance_strategy.py": "a36e03b6dcec7253417de7cf20aea3f8bfe12667a8f9b4f92ef171f2de09c2e2",
+    "test_v110_certify.py": "a8ae46913a0ad0dc7f2c490df8d05e35288f92d09518ea50654c4eae330b6a3c",
+    "test_v110_cli_metrics.py": "6aad0b7689163ece18d36d29f50af8b3f504e6cddf97ecef53d81ca5ee13522d",
+    "test_v110_commands.py": "04db988610f5a48593749f7930624e6cad5ecc13ee57f741488d8bd15c8de5d1",
+    "test_v110_fleet.py": "a20d6ffbd31bd10bf1db9bb01603d053cb76a3f34f5246a8fa711f08a573f485",
+    "test_v110_llm_meter.py": "7b5e8b22b3c28050576270f7d8232159dd07e688946152de343715ebc7c79de1",
+    "test_v110_persona.py": "8c2af0cf29b1eb96993d5458895e61a8f672a8395bf8cab757ad156f697cf1a6",
+    "test_v110_roundtable.py": "741918e499ca2b496cce428efd5d8003fbe0fcf5d618a4e2c33a627bc9bf9ef8"
+  },
+  "heldout": {
+    "test_approvals_heldout.py": "bc6f6b99030550f9857cc67b8ba6d4a8912f693f4ce5ddc673d163cf2207483b",
+    "test_brokers_heldout.py": "875d64031555b9ba209029ff8d8725330ddb4f62a1a6636230691d4f75df8c96",
+    "test_cli_heldout.py": "b7a502125b9f96c9445d433d1e33235d371a3a1f34c0485216f35763c5bde18f",
+    "test_config_heldout.py": "d08afe59784b5ac62f2504321a7943ef48d9eff5346bc692cd2696401cfbbc1d",
+    "test_dashboard_heldout.py": "b5b3a8cb78eb150f69f70ee59c7ca4bd5b6b8d367fa4ae38013f79dd2219c788",
+    "test_engine_heldout.py": "754911dc335c27f33c89c7c5ffb192019ebf7301a63b0be9ff8338676f21c23b",
+    "test_ledger_heldout.py": "d90914ef20b81c3712a05c9ebe1a521cf7bdd5fdd139776c970f4251d3d65bc6",
+    "test_live_gate_heldout.py": "5d5267877fb9dd3bc0810b17dd51df3d43c265c3264d08f8477fa1d151a68ca5",
+    "test_risk_heldout.py": "7546f94b9a5ced4e089746f9b282e172f29ce479770815e8ba97f710b60b1a6c",
+    "test_strategy_heldout.py": "f07c20f2d93cb1ab17267b0dec2745ccd2bace2f69b6319dc8f3b052df2567c0",
+    "test_v110_certify.py": "3724396d7c0a365f09f1733869ed4aaed6a8c542f2aa315ce7bbc8ce9e184919",
+    "test_v110_cli_metrics.py": "416c67536df6236fd79d792fd44f7209e81e30b2982d2b2465443b7a0b7eb60f",
+    "test_v110_commands.py": "b5a7853601c5fccaed7643a28b5a2e8504c58c8c5c04a1fe39982d3be40007d3",
+    "test_v110_fleet.py": "1478bcdb6719fb1cdd724d32e35bfbb30fbba9b943209db9c01ad26e0a5a7a02",
+    "test_v110_llm_meter.py": "1cacfacb6b4f921b9a0d88e544235169735fbe559b0cc29daf93268ebc78f5a9",
+    "test_v110_persona.py": "ce194fc48625558a4c5c90cf68392383e0d298fb08e5ef1d6e7f545408ae1600",
+    "test_v110_roundtable.py": "7350c650089f62ea8af6686c9e5bd4cb38ed522a9fec4ff6fed0da8dc5231abc"
+  },
+  "previous": {
+    "version": "1.0.0",
+    "locked_at": "2026-11-09",
+    "contract_sha256": "bc008ad8796416718c5a6871a66f19b98054e4d6e503a545adb9e579a789f3d0"
+  },
+  "relocked": [
+    {
+      "file": "acceptance/test_v110_roundtable.py",
+      "at": "2026-11-28",
+      "version": "1.9.5",
+      "before": "181c4948c78a888f18e8eb1f630226d095f26db868d9137bc5b66df1132a6587",
+      "why": "shared roundtable.py revision 3 (Smith joined, owner's words 2026-11-27 'add smith to #meeting_room and #break_room'): AGENTS has five names, 'all five' joins the everyone words, the pinned sha256 is revision 3. No other assertion changed."
+    }
+  ]
+}
