@@ -17,7 +17,7 @@ SECRET_ENV = (
     "ANTHROPIC_API_KEY", "AGENTS_CHANNEL_ID", "AGENT_PEERS", "CLAUDIA_BOT_USER_ID",
     "DISCORD_BOT_TOKEN", "MEOWTH_DISCORD_CHANNEL_ID", "MEOWTH_OWNER_USER_ID",
 )
-WORDS = {"help", "commands", "status", "health", "positions", "pending", "orders", "stop", "resume"}
+WORDS = {"help", "commands", "status", "health", "positions", "pending", "orders", "stop", "resume", "news"}   # news: 1.10.1
 MORE = "(more on the dashboard)"
 STOPPED_YES = "yes (no new buys)"
 DOC_FORBIDDEN = (

@@ -282,9 +282,14 @@ class _Session:
                         wait = RECONNECT_FIRST_SECONDS
                         self._ready.set()
                         ended = [asyncio.ensure_future(self._closing.wait()), asyncio.ensure_future(self._restart.wait())]
-                        _done, pending = await asyncio.wait(ended, return_when=asyncio.FIRST_COMPLETED)
-                        for task in pending:
-                            task.cancel()
+                        try:
+                            await asyncio.wait(ended, return_when=asyncio.FIRST_COMPLETED)
+                        finally:
+                            # 1.10.2: also when the connection drops (this wait is then interrupted from
+                            # outside). Before, both helpers were left waiting for ever in that case, and one
+                            # was thrown away still waiting: "Task was destroyed but it is pending!".
+                            for task in ended:
+                                task.cancel()
             except BaseException as exc:  # reported to whoever is waiting in connect() or call_tool()
                 self._error = exc
             finally:
@@ -302,11 +307,21 @@ class _Session:
                 pass
             wait = min(wait * 2, RECONNECT_CAP_SECONDS)
 
+    def _finish_waiting_tasks(self) -> None:
+        """1.10.2: nothing may still be waiting when the loop is closed. What is, is ended first (at most 2 s)."""
+        with contextlib.suppress(Exception):
+            waiting = [task for task in asyncio.all_tasks(self._loop) if not task.done()]
+            for task in waiting:
+                task.cancel()
+            if waiting:
+                self._loop.run_until_complete(asyncio.wait(waiting, timeout=2.0))
+
     def _run(self) -> None:
         asyncio.set_event_loop(self._loop)
         try:
             self._loop.run_until_complete(self._main())
         finally:
+            self._finish_waiting_tasks()
             self._loop.close()
 
     def open(self) -> None:

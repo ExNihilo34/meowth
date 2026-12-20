@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import adopted as adopted_file
-from . import risk, scheduler
+from . import drift, risk, scheduler
 from .approvals import ApprovalStore
 from .broker import PaperBroker, order_ref
 from .config import Config, unreachable_settings
@@ -812,6 +812,16 @@ class Engine:
             if difference < 0 and weight == 0.0:
                 order["quantity"] = held  # leaving the position: sell every share, no dust
             (buys if difference > 0 else sells).append(order)
+        band = float(getattr(self.cfg, "rebalance_band", 0.0) or 0.0)
+        if band > 0.0:  # 1.11.0: small drifts are not worth an order (drift.py)
+            wanted_in_holdings = (1.0 - float(weights.get(CASH, 0.0))) * base
+            return drift.quiet_orders(
+                sells + buys,
+                cash=cash,
+                spendable=wanted_in_holdings - (invested - parked_value),
+                band_usd=band * base,
+                min_trade_usd=float(self.cfg.min_trade_usd),
+            )
         return sells + buys
 
     # ------------------------------------------------------------------ carrying out

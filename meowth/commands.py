@@ -16,7 +16,8 @@ from . import persona
 log = logging.getLogger(__name__)
 
 COMMAND_WORDS_MEOWTH: frozenset[str] = frozenset(
-    {"help", "commands", "status", "health", "positions", "pending", "orders", "stop", "resume"}
+    {"help", "commands", "status", "health", "positions", "pending", "orders", "stop", "resume",
+     "news"}   # 1.10.1: !news (read-only; in roundtable.COMMAND_WORDS since revision 4)
 )
 
 HELP_LINES: tuple[tuple[str, str], ...] = (
@@ -24,6 +25,7 @@ HELP_LINES: tuple[tuple[str, str], ...] = (
     ("!positions", "each fund held: shares and value"),
     ("!pending", "orders waiting for your Approve or Deny button"),
     ("!orders", "orders sent to the broker that are not finished yet"),
+    ("!news", "the top market news for your funds, why each ranks, and the Fed/CPI/jobs dates coming up (read-only)"),
     ("!stop", "no new buys until !resume (selling still works)"),
     ("!resume", "allow new buys again"),
     ("!halt", "send NOTHING to the broker, not even sells, until !unhalt (both must start the message)"),
@@ -48,6 +50,9 @@ HALTED_TEXT = (
 UNHALTED_TEXT = "Halt lifted, boss. Orders may go out again, inside every limit. (Stop, if it was on, is still on.)"
 NOT_HALTED_TEXT = "There was no halt to lift, boss. Nothing changed."
 HALT_UNAVAILABLE_TEXT = "The halt switch could not be reached from chat, boss - use Halt everything in the Meowth window."
+# 1.10.1: !news. The handler is given a text function only: it can read the news, never a setting or the Event guard.
+NEWS_UNAVAILABLE_TEXT = "The news could not be read just now, boss - the News page in the Meowth window has it."
+MAX_REPLY_CHARS = 1900
 
 
 class CommandHandler:
@@ -55,8 +60,9 @@ class CommandHandler:
 
     def __init__(self, status: Callable[[], dict], stop: Callable[[], None], resume: Callable[[], None],
                  rng: random.Random | None = None, halt: Callable[[], Any] | None = None,
-                 unhalt: Callable[[], Any] | None = None) -> None:
+                 unhalt: Callable[[], Any] | None = None, news: Callable[[], str] | None = None) -> None:
         self._status = status
+        self._news = news
         self._stop = stop
         self._resume = resume
         self._rng = rng
@@ -105,6 +111,8 @@ class CommandHandler:
             return self._with_status("pending", self._pending_lines)
         if word == "orders":
             return self._with_status("orders", self._order_lines)
+        if word == "news":
+            return self._news_reply()
         if word == "stop":
             return self._switch(self._stop, "stopped", "stop_failed")
         if word == "resume":
@@ -114,6 +122,21 @@ class CommandHandler:
         return self.help_text()
 
     # ------------------------------------------------------------------ replies
+
+    def _news_reply(self) -> str:
+        """1.10.1: the read-only news summary (news_side.text_for_command), cut to one Discord message."""
+        if self._news is None:
+            return persona.notice(NEWS_UNAVAILABLE_TEXT, rng=self._rng)
+        try:
+            text = str(self._news() or "").strip()
+        except Exception as exc:  # a broken news file must never break the command
+            log.warning("Chat command news failed: %s", type(exc).__name__)
+            text = ""
+        if not text:
+            return persona.notice(NEWS_UNAVAILABLE_TEXT, rng=self._rng)
+        if len(text) > MAX_REPLY_CHARS:
+            text = text[:MAX_REPLY_CHARS - 1].rsplit("\n", 1)[0] + "\n…"
+        return text
 
     def help_text(self) -> str:
         facts = {command: words for command, words in HELP_LINES}

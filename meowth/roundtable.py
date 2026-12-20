@@ -1,6 +1,7 @@
 """The roundtable: one Discord channel shared by Jacob and his agents (Zapp, NineS, Key, Meowth, Smith).
 
 REVISION 3 (2026-11-28): Smith, the security agent, joined (AGENTS, "all five", Smith's !fixes).
+REVISION 4 (2026-12-09): "news" is a command word (Zapp's and Meowth's read-only !news, so "@Zapp !news" works here).
 
 This file is the same in every agent at the table (Zapp/zapp/roundtable.py, NineS/services/roundtable.py,
 Key_v1.0.0/key/roundtable.py, Meowth/meowth/roundtable.py, Smith/smith/shared/roundtable.py). It knows nothing about Discord or any model: each
@@ -45,7 +46,7 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Dict, Optional, Set
 
-REVISION = 3
+REVISION = 4
 PASS = "PASS"                        # a model answers exactly this to stay quiet
 MAX_STARTS_PER_DAY = 1
 MAX_REPLIES_PER_DAY = 3
@@ -89,6 +90,7 @@ COMMAND_WORDS = frozenset((
     "judgement", "inventory", "list", "spend", "history", "forget", "add", "price",   # Key
     "orders",                                                                  # Meowth
     "fixes",                                                                   # Smith
+    "news",                                                                    # Zapp, Meowth (revision 4)
 ))
 
 _MENTION = re.compile(r"<@!?(\d+)>")

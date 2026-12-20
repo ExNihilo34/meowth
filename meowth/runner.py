@@ -390,6 +390,30 @@ class Loop:
             sold = sold or (state is not None and state["status"] not in ("retry", "error", "rejected"))
         return sold and not first
 
+    def _event_guard_holds(self, now: datetime, month: str) -> bool:
+        """1.10.0: with the owner's Event guard ON (Meowth window, News tab; data/owner/event_guard.json), a month's
+        automatic rebalance does not START on a scheduled Fed decision day (New York date); it starts on the next
+        trading day as usual. A run that already started is never held, and 'Rebalance now' is never held. Any
+        error: nothing is held (Meowth works as before)."""
+        try:
+            from . import newsdesk
+
+            if month_state(self.runtime, month) in ("started", "reopened"):
+                return False
+            cfg = newsdesk.read_event_guard(str(self.runtime.paths.home), "Meowth")
+            if not newsdesk.guard_skips_rebalance_today(scheduler.new_york_day(now), cfg):
+                return False
+        except Exception as exc:  # the guard must never stop Meowth
+            log.warning("Event guard check failed (%s); rebalancing as usual", type(exc).__name__)
+            return False
+        text = (f"The {month} rebalance waits until the next trading day: today is a Fed decision day and your "
+                "Event guard is ON")
+        if self._line(f"guard-{scheduler.new_york_day(now).isoformat()}", "rebalance", text, now,
+                      {"month": month, "status": "waiting", "dry_run": self._dry(), "event_guard": True}):
+            self._tell("Meowth: " + text)
+        self._notice("month", text)
+        return True
+
     def monthly(self, now: datetime) -> bool:
         """Work on this month's rebalance until it is finished. True when an attempt was made.
 
@@ -409,6 +433,8 @@ class Loop:
             return False
         self._auto_reopen(now, month)  # 1.7.2: money that arrived after the month finished is not left waiting
         if not scheduler.monthly_run_due(now, self.done_month()) and not self._off_hours_due(now):
+            return False
+        if self._event_guard_holds(now, month):  # 1.10.0: the owner's Event guard (OFF unless he switched it on)
             return False
         day = scheduler.new_york_day(now).isoformat()
         if runtime.paused:
@@ -796,6 +822,13 @@ class MeteredModel:
             log.warning("The estimate of unanswered chat tries could not be counted: %s", type(exc).__name__)
 
 
+def news_text(home: str) -> str:
+    """1.10.1: the read-only `!news` answer (it only reads data/news/news.json)."""
+    from .news_side import text_for_command
+
+    return text_for_command(home)
+
+
 def build_fleet(runtime: Runtime, env_file: dict[str, str]) -> Any:
     """Meowth's chat parts: the spending meter, the model (only with ANTHROPIC_API_KEY), the shared roundtable
     and FleetBrain. None when MEOWTH_OWNER_USER_ID or MEOWTH_DISCORD_CHANNEL_ID is missing (no Discord chat)."""
@@ -841,7 +874,8 @@ def build_fleet(runtime: Runtime, env_file: dict[str, str]) -> Any:
         my_bot_id=peers.get("Meowth"), claudia_bot_id=_setting_id("CLAUDIA_BOT_USER_ID", env_file),
         model=model, meter=meter, status=runtime.chat_status,
         commands=CommandHandler(runtime.chat_status, runtime.press_stop, runtime.press_resume,
-                                halt=runtime.press_halt, unhalt=runtime.press_unhalt),
+                                halt=runtime.press_halt, unhalt=runtime.press_unhalt,
+                                news=lambda: news_text(str(runtime.paths.home))),   # 1.10.1: read-only !news
         state_dir=paths.chat_state, version=__version__,
         metric=lambda name, value: append_fleet_metric(paths, name, value),
     )
@@ -1006,11 +1040,26 @@ def run(
             loop.login = login_watch.build(runtime, loop._tell, lambda text: loop._notice("sign-in", text))
         except Exception as exc:
             log.warning("The sign-in reminder could not be set up (%s); trading is not affected", type(exc).__name__)
+        news = None
+        try:  # 1.10.0: read-only market news in its own thread; optional, trading goes on without it
+            from .news_side import NewsSide
+
+            news = NewsSide(runtime, fleet, notify)
+            news.update_symbols()
+            news.start()
+            log.info("News: on (every 30 min, read-only)")
+        except Exception as exc:
+            log.warning("News could not be set up (%s); trading is not affected", type(exc).__name__)
         beat["loop"], beat["ledger"] = loop, runtime.ledger
         ticks = 0
         while not stop_event.is_set():
             runtime.phone_approvals = discord.state
             loop.tick()
+            if news is not None:
+                try:
+                    news.update_symbols()
+                except Exception:  # never lets news trouble the loop
+                    pass
             ticks += 1
             if max_ticks is not None and ticks >= max_ticks:
                 break

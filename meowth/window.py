@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import __version__
+from . import __version__, newsdesk
 from .util import money, parse_ts, read_json
 
 log = logging.getLogger(__name__)
@@ -46,7 +46,7 @@ PILLS = {
     "halted": ("■  HALTED", "#3a0505", PALETTE["bad"]),  # 1.4.0: nothing is sent to the broker
     "off": ("○  NOT RUNNING", "#1a1a1a", PALETTE["muted"]),
 }
-PAGES = ("Overview", "Holdings", "Approvals", "Activity", "Money", "Fleet chat")
+PAGES = ("Overview", "Holdings", "Approvals", "Activity", "News", "Money", "Fleet chat")  # 1.10.0: News
 REFRESH_SECONDS = 2.0
 REFRESH_MINIMISED_SECONDS = 10.0
 SERIES_EVERY_SECONDS = 60.0  # the chart's points change once a day: asked for once a minute
@@ -149,7 +149,7 @@ def fleet_budget_view(folder: Path | None = None) -> dict | None:
 def gather(api: Api, want_series: bool = True, budget_folder: Path | None = None) -> dict:
     """Everything one refresh shows. Never raises: {"ok": False, "reason": ...} when Meowth is silent."""
     out: dict[str, Any] = {"ok": False, "reason": "", "at": time.time(), "budget": fleet_budget_view(budget_folder),
-                           "allocation": allocation_view(budget_folder)}
+                           "allocation": allocation_view(budget_folder), "news": news_view(api.home)}
     try:
         out["state"] = api.get("/api/state")
         out["activity"] = api.get(f"/api/activity?limit={ACTIVITY_ROWS}")
@@ -167,6 +167,83 @@ def gather(api: Api, want_series: bool = True, budget_folder: Path | None = None
         return out
     out["ok"] = True
     return out
+
+
+# --------------------------------------------------------------------------- 1.10.0: News (no tkinter)
+
+
+def news_view(home: Path) -> dict:
+    """What the News page shows, read from files only (the running Meowth's news thread writes
+    data/news/news.json; the Event guard is the owner's file). Works while Meowth is stopped. Never raises."""
+    try:
+        state = newsdesk.read_state(str(home)) or {}
+    except Exception:  # noqa: BLE001 - a news file must never break the window
+        state = {}
+    try:
+        guard = newsdesk.read_event_guard(str(home), "Meowth")
+    except Exception:  # noqa: BLE001
+        guard = dict(newsdesk.GUARD_DEFAULTS["Meowth"])
+    try:
+        upcoming = newsdesk.upcoming_events(days=60)
+    except Exception:  # noqa: BLE001
+        upcoming = []
+    return {"state": state if isinstance(state, dict) else {}, "guard": guard, "upcoming": upcoming}
+
+
+def news_lines(view: dict | None, limit: int = 40) -> list[tuple[str, str, str, str]]:
+    """(level, headline, meta line, link) per item, most important first, as the page lists them."""
+    out = []
+    for it in ((view or {}).get("state") or {}).get("top") or []:
+        if not isinstance(it, dict) or not it.get("title"):
+            continue
+        held = ", ".join((it.get("holdings") or [])[:3])
+        meta = "  ·  ".join(p for p in (str(it.get("source") or ""), newsdesk.local_when(it["published"])
+                                         if it.get("published") else "", f"you hold {held}" if held else "",
+                                         str(it.get("why") or "")) if p)
+        if it.get("meaning"):
+            meta += f"\nWhat it may mean: {it['meaning']}"
+        out.append((str(it.get("level") or "low"), str(it["title"]), meta, str(it.get("link") or "")))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def news_side_text(view: dict | None) -> dict[str, str]:
+    """The right-hand cards: suggestion, coming up, guard, sources."""
+    view = view or {}
+    st, guard = view.get("state") or {}, view.get("guard") or {}
+    when = st.get("last_checked")
+    try:
+        checked = datetime.fromisoformat(str(when)).astimezone().strftime("%a %b %d, %I:%M %p") if when else "never"
+    except ValueError:
+        checked = "never"
+    sources = f"Last checked: {checked}."
+    if st.get("feeds"):
+        sources += f"\n{st.get('feeds_ok', 0)} of {st.get('feeds_total', 0)} sources answered."
+        bad = [str(f.get("name") or f.get("id") or "?") for f in st["feeds"] if isinstance(f, dict) and not f.get("ok")]
+        if bad:
+            sources += "\nNot answering: " + ", ".join(bad)
+    elif not when:
+        sources += "\nThe news check runs every 30 minutes while Meowth is running."
+    ups = [f"{e['title']}: {newsdesk.local_when(e['at'])}" for e in (view.get("upcoming") or [])[:6]]
+    return {
+        "suggestion": str(st.get("suggestion") or "No news read yet. Nothing here changes how Meowth trades."),
+        "upcoming": "\n".join(ups) or "No Fed, CPI or jobs dates in the next 60 days.",
+        "guard": newsdesk.guard_words("Meowth", guard),
+        "guard_button": "Switch the Event guard off" if guard.get("enabled") else "Switch the Event guard on...",
+        "sources": sources,
+    }
+
+
+GUARD_RESEARCH = ("Tested on 12 years of Meowth's own monthly rule (strategy_research_2026-12-07_event_guard): only 7 "
+                  "of 144 rebalances fell on a Fed day and waiting a day made no reliable difference (-0.5% to +2.4%, "
+                  "within noise). Recommendation: leave it OFF.")
+
+
+def set_guard(home: Path, on: bool, typed: str = "") -> str:
+    """The owner's switch (the News page). ON needs the typed word GUARD. Returns the words to show."""
+    newsdesk.set_event_guard(str(home), "Meowth", on, typed)
+    return newsdesk.guard_words("Meowth", newsdesk.read_event_guard(str(home), "Meowth"))
 
 
 # --------------------------------------------------------------------------- text helpers (no tkinter)
@@ -541,7 +618,7 @@ class Window:
         self.pages: dict[str, Any] = {}
         for name, build in (("Overview", self._build_overview), ("Holdings", self._build_holdings),
                             ("Approvals", self._build_approvals), ("Activity", self._build_activity),
-                            ("Money", self._build_money), ("Fleet chat", self._build_fleet)):
+                            ("News", self._build_news), ("Money", self._build_money), ("Fleet chat", self._build_fleet)):
             frame = tk.Frame(self.body, bg=c["bg"])
             frame.grid(row=0, column=0, sticky="nsew")
             build(frame)
@@ -813,6 +890,119 @@ class Window:
             fill="x", pady=(10, 6))
         self.budget_table = self._table(page, [("Bot", 200, "w"), ("Spent today", 200, "e")])
 
+    def _build_news(self, page: Any) -> None:
+        """1.10.0: read-only market news, the Fed/CPI/jobs dates and the owner's Event guard switch."""
+        tk, c = self.tk, PALETTE
+        side = tk.Frame(page, bg=c["bg"], width=360)
+        side.pack(side="right", fill="y", padx=(12, 0))
+        side.pack_propagate(False)
+        self.news_cards: dict[str, Any] = {}
+        for key, title in (("suggestion", "WHAT IT SUGGESTS"), ("upcoming", "COMING UP (YOUR TIME)"),
+                           ("guard", "EVENT GUARD (YOURS ONLY)"), ("sources", "SOURCES")):
+            card = self._card(side, fill="x", pady=(0, 10))
+            tk.Label(card, text=title, bg=c["surface"], fg=c["cyan"] if key != "guard" else c["accent"],
+                     font=self.fonts["label"]).pack(anchor="w", padx=12, pady=(10, 0))
+            text = tk.Label(card, text="", bg=c["surface"], fg=c["text"], font=self.fonts["body"], anchor="w",
+                            justify="left", wraplength=330)
+            text.pack(anchor="w", padx=12, pady=(2, 10))
+            self.news_cards[key] = text
+            if key == "guard":
+                tk.Label(card, text=GUARD_RESEARCH, bg=c["surface"], fg=c["faint"], font=self.fonts["label"],
+                         anchor="w", justify="left", wraplength=330).pack(anchor="w", padx=12)
+                self.guard_button = self._button(card, "Switch the Event guard on...", self._toggle_guard)
+                self.guard_button.pack(anchor="w", padx=12, pady=(6, 12))
+            if key == "sources":
+                self.news_check_button = self._button(card, "Check now", self._check_news)
+                self.news_check_button.pack(anchor="w", padx=12, pady=(0, 12))
+        holder = self._card(page, side="left", fill="both", expand=True)
+        self.news_text = tk.Text(holder, bg=c["surface"], fg=c["text"], font=self.fonts["body"], wrap="word",
+                                 relief="flat", bd=0, padx=12, pady=10, cursor="arrow", highlightthickness=0)
+        scroll = self.ttk.Scrollbar(holder, orient="vertical", command=self.news_text.yview)
+        self.news_text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.news_text.pack(side="left", fill="both", expand=True)
+        for level, colour in (("high", c["accent"]), ("medium", c["cyan"]), ("low", c["muted"])):
+            self.news_text.tag_configure(level, foreground=colour, font=self.fonts["label"])
+        self.news_text.tag_configure("title", font=self.fonts["bold"])
+        self.news_text.tag_configure("meta", foreground=c["muted"], font=self.fonts["label"], spacing3=10)
+        self.news_text.configure(state="disabled")
+
+    def _render_news(self, view: dict | None) -> None:
+        if not hasattr(self, "news_text"):
+            return
+        lines = news_lines(view)
+        if self._changed("news_lines", lines):
+            box = self.news_text
+            box.configure(state="normal")
+            box.delete("1.0", "end")
+            if not lines:
+                box.insert("end", "No headlines yet. Meowth reads free news sources every 30 minutes while it runs, "
+                                  "or press Check now.", "meta")
+            for index, (level, title, meta, link) in enumerate(lines):
+                box.insert("end", f"{level.upper():<7}", (level,))
+                box.insert("end", title + "\n", ("title",))
+                if link.startswith(("https://", "http://")):
+                    tag = f"link{index}"
+                    box.insert("end", "open  ", (tag,))
+                    box.tag_configure(tag, foreground=PALETTE["cyan"], underline=True)
+                    box.tag_bind(tag, "<Button-1>", lambda _e, url=link: webbrowser.open(url))
+                box.insert("end", meta + "\n", ("meta",))
+            box.configure(state="disabled")
+        side = news_side_text(view)
+        if self._changed("news_side", side):
+            for key, label in self.news_cards.items():
+                label.configure(text=side[key])
+            self.guard_button.configure(text=side["guard_button"])
+
+    def _toggle_guard(self, ask: Callable[[str], str | None] | None = None,
+                      confirm: Callable[[str], bool] | None = None) -> bool:
+        """Only the owner, here, switches the guard. ON needs the typed word GUARD; OFF asks yes/no."""
+        on = bool(newsdesk.read_event_guard(str(self.home), "Meowth").get("enabled"))
+        try:
+            if on:
+                if confirm is None:
+                    from tkinter import messagebox
+
+                    def confirm(text: str) -> bool:
+                        return bool(messagebox.askyesno("Meowth: Event guard", text, parent=self.root))
+                if not confirm("Switch the Event guard OFF? Meowth then rebalances on its usual day again."):
+                    return False
+                words = set_guard(self.home, False)
+            else:
+                if ask is None:
+                    from tkinter import simpledialog
+
+                    def ask(text: str) -> str | None:
+                        return simpledialog.askstring("Meowth: Event guard", text, parent=self.root)
+                typed = ask("With the guard ON, a monthly rebalance that falls on a Fed decision day waits until the "
+                            "next trading day. Sells are never held back.\n\n" + GUARD_RESEARCH +
+                            f"\n\nType {newsdesk.GUARD_WORD} to switch it on:")
+                if not typed or typed.strip().upper() != newsdesk.GUARD_WORD:
+                    self._notice("The Event guard stays OFF.")
+                    return False
+                words = set_guard(self.home, True, typed)
+        except (OSError, ValueError) as exc:
+            self._notice(f"Not changed: {exc}")
+            return False
+        self._notice(words)
+        self.wake.set()
+        return True
+
+    def _check_news(self) -> None:
+        """Read the feeds once from this window (its own thread; the running Meowth is not touched)."""
+        self.news_check_button.configure(state="disabled", text="Checking...")
+
+        def work() -> None:
+            try:
+                newsdesk.NewsDesk(home=str(self.home), agent="Meowth", symbols=lambda: ([], []),
+                                  version=__version__).run_once()
+                self.inbox.put(("news_done", "News checked."))
+            except Exception as exc:  # noqa: BLE001
+                self.inbox.put(("news_done", f"News check failed: {type(exc).__name__}"))
+            self.wake.set()
+
+        threading.Thread(target=work, name="meowth-news-check", daemon=True).start()
+
     # ------------------------------------------------------------------ behaviour
 
     def show(self, name: str) -> None:
@@ -849,6 +1039,9 @@ class Window:
                     self.render(payload)
                 elif kind == "notice":
                     self._notice(payload)
+                elif kind == "news_done":  # 1.10.0: tkinter is touched from its own thread only
+                    self.news_check_button.configure(state="normal", text="Check now")
+                    self._notice(payload)
         except queue.Empty:
             pass
         if not self.closing.is_set():
@@ -879,6 +1072,7 @@ class Window:
             self.halt_button.configure(state="normal" if running else "disabled")
         self._render_budget(snapshot.get("budget"))
         self._render_money(snapshot.get("allocation"))
+        self._render_news(snapshot.get("news"))
         if not running:
             self._set_banner(snapshot.get("reason") or NOT_RUNNING)
             self._set_footer(f"Not connected  ·  home {self.home}")

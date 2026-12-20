@@ -277,3 +277,9 @@ families = [
     ["TLT", "TMF"],
     ["IBIT", "BITX", "BITI", "SBIT"],
 ]
+
+# The quiet rebalance (Meowth 1.11.0, strategy iteration 1 of 2026-12-20): a share of the pot (0.01 = 1%).
+# A holding that is off its target by less than this is left alone: no trim is sold, and a top-up is bought
+# only from money that is really free. Leaving a position, a new holding and larger differences are traded
+# as always. 0.0 = every difference of min_trade_usd or more is traded (as before 1.11.0).
+rebalance_band = 0.01

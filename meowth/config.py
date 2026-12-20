@@ -93,6 +93,12 @@ class Config:
     # Symbols that are the same bet (an index fund and its 2x and 3x versions): only the strongest one is held.
     families: tuple[tuple[str, ...], ...] = ()
 
+    # From 1.11.0: the quiet rebalance (drift.py). A share of the pot (0.01 = 1%); a difference between a holding
+    # and its target that is smaller than this is left alone: a trim is not sold, a top-up is bought only from
+    # money that is really free. Leaving a position, a new holding and larger differences are traded as always.
+    # 0.0 (the default) = every difference of min_trade_usd or more is traded, as before 1.11.0.
+    rebalance_band: float = 0.0
+
     def __post_init__(self) -> None:
         # A list is accepted for convenience (TOML arrays); anything else is left for validate().
         for name in ("allowlist", "optional_funds") + GROUP_LISTS:
@@ -136,6 +142,9 @@ class Config:
                 raise ValueError(f"{name} must be finite, got {value!r}")
             if value < 0:
                 raise ValueError(f"{name} must be zero or more, got {value!r}")
+        band = self.rebalance_band
+        if isinstance(band, bool) or not _is_number(band) or not math.isfinite(float(band)) or not 0.0 <= band <= 0.25:
+            raise ValueError(f"rebalance_band must be a number from 0.0 to 0.25 (a share of the pot), got {band!r}")
         if not _is_int(self.max_orders_per_day) or self.max_orders_per_day < 0:
             raise ValueError(f"max_orders_per_day must be a whole number of zero or more, got {self.max_orders_per_day!r}")
         if not isinstance(self.allowlist, tuple) or len(self.allowlist) == 0:
@@ -232,7 +241,7 @@ class Config:
 FIELD_NAMES = tuple(field.name for field in dataclasses.fields(Config))
 _FLOAT_FIELDS = _MONEY_FIELDS + _WEIGHT_FIELDS + (
     "core_weight", "chat_monthly_cap_usd", "chat_price_in_per_mtok", "chat_price_out_per_mtok",
-    "hands_free_month_cap_usd", "min_stock_price",
+    "hands_free_month_cap_usd", "min_stock_price", "rebalance_band",
 )
 
 
@@ -362,6 +371,11 @@ sma_months = 10
 
 # Differences smaller than this many dollars are not traded.
 min_trade_usd = 5.0
+
+# The quiet rebalance (1.11.0): a share of the pot (0.01 = 1%). A holding that is off its target by less than
+# this is left alone: no trim is sold, and a top-up is bought only from money that is really free.
+# 0.0 = every difference of min_trade_usd or more is traded.
+rebalance_band = 0.0
 
 # share of the pot that simply holds the S&P 500 fund for good; 0.0 = none
 core_symbol = "SPY"

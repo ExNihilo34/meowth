@@ -7,7 +7,7 @@ PEERS = "Zapp=1562715696532693074,NineS=1563427933765378098,Key=1564195028811915
 
 def test_break_room_keeps_smith_on_the_peer_list_and_hears_smith(tmp_path):
     peers = roundtable.parse_peers(PEERS + f",Smith={SMITH}")
-    assert peers["Smith"] == SMITH and roundtable.REVISION == 3
+    assert peers["Smith"] == SMITH and roundtable.REVISION >= 3   # 4 since 1.10.1
     rt = roundtable.Roundtable("Meowth", 42, peers, 555, str(tmp_path))
     assert rt.peer_name(SMITH) == "Smith"
     msg = roundtable.Message(SMITH, "Smith", "<@1570271772153086002> Your .env file is readable by every user.",
