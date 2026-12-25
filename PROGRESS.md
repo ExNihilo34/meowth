@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.16.0 (run 19): the fixed share in the S&P 500
+
+- Done: a table on Performance > Long history (`history.shares`), worked out with the other settings on the worker thread.
+- Tested: every figure against `run_backtest`; both tables cut the time at the same month.
+
 ## 2.15.2 (run 18): the candidate, replaces 2.15.1
 
 - 2.15.1 answered requests of any age and so left answer files behind; one older check failed. Undone here.

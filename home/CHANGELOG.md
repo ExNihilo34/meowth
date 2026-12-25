@@ -48,3 +48,4 @@
 - v2.15.0 | 2026-12-24 | software-rebuild run 16 | Holdings shows what a fall in prices would cost; the window stays readable with larger text. No change to config.toml, to any limit or to how Meowth trades. See docs/CHANGES_2.15.0.md.
 - v2.15.1 | 2026-12-24 | software-rebuild run 17 | smaller fixes from a fourth independent review. No change to config.toml, to any limit or to how Meowth trades. See docs/CHANGES_2.15.1.md.
 - v2.15.2 | 2026-12-24 | software-rebuild run 18 | requests nobody waits for any more leave no file behind; replaces 2.15.1. No change to config.toml, to any limit or to how Meowth trades. See docs/CHANGES_2.15.2.md.
+- v2.16.0 | 2026-12-24 | software-rebuild run 19 | Performance > Long history: what a fixed share in the S&P 500 would have changed. No change to config.toml, to any limit or to how Meowth trades. See docs/CHANGES_2.16.0.md.

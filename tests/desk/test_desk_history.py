@@ -83,3 +83,17 @@ def test_the_page_works_them_out_once_and_survives_a_failure(opened, pump, monke
     page.asked_others = False
     page.view(True)
     assert pump(lambda: len(page.others.source.rows) == 20, 60) and "Do not pick" in page.other_words.text()
+    assert len(page.shares.source.rows) == 5 and "this page changes nothing" in page.share_words.text()
+
+
+def test_the_fixed_shares_agree_with_the_replays_and_with_the_other_table():
+    found, other = history.shares(), history.others()
+    assert [row.order for row in found] == [0.0, 0.25, 0.5, 0.75, 1.0]
+    for row in found[:-1]:
+        report = run_backtest(core_weight=row.order)
+        assert abs(row.per_year - report["cagr"]) < 1e-9 and abs(row.fall - report["max_drawdown"]) < 1e-9
+    assert abs(found[-1].per_year - other.market) < 1e-9 and abs(found[-1].fall - other.market_fall) < 1e-9
+    plain = next(row for row in other.rows if (row.funds, row.months) == (3, 10))
+    assert abs((found[0].late - found[-1].late) - plain.late) < 1e-9  # both tables cut the time at the same month
+    late = [row.late for row in found]
+    assert late == sorted(late) and "grew" in history.share_words(found, other.middle)

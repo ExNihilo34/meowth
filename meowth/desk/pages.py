@@ -735,6 +735,15 @@ class Performance(Page):
         body.addWidget(self.other_title)
         body.addWidget(self.other_words)
         body.addWidget(self.others, 2)
+        self.share_title = label("What would a fixed share in the S&P 500 have changed?", "strong", wrap=True)
+        self.share_words = label("", "muted", wrap=True, select=True)
+        self.shares = Table("The rule with a fixed share in the S&P 500", history.SHARE_COLUMNS, (210, 120, 110, 180, 170), 0,
+                            right=(1, 2, 3, 4))
+        self.shares.sort_by(0, False)
+        self.shares.setMinimumHeight(210)
+        body.addWidget(self.share_title)
+        body.addWidget(self.share_words)
+        body.addWidget(self.shares, 2)
         self.fill = QWidget()
         body.addWidget(self.fill, 1)
         self.save = button("Save trades as CSV...", lambda: self.desk.save_csv(
@@ -769,7 +778,8 @@ class Performance(Page):
                 self.strip.setColumnStretch(column, 1 if column < across else 0)
 
     def show_snapshot(self, snapshot: dict) -> None:
-        for made in (self.core_label, *self.cores.buttons(), self.years, self.other_title, self.other_words, self.others):
+        for made in (self.core_label, *self.cores.buttons(), self.years, self.other_title, self.other_words, self.others,
+                     self.share_title, self.share_words, self.shares):
             made.setVisible(self.long)
         self.save.setVisible(not self.long)
         self.say_lead("What the rule would have done since 2004, next to the S&P 500." if self.long else self.lead)
@@ -803,12 +813,15 @@ class Performance(Page):
             return
         self.asked_others = True
 
-        def done(found: history.Others) -> None:
+        def done(answer: tuple[history.Others, tuple[history.Share, ...]]) -> None:
+            found, shares = answer
             self.other_words.setText(history.other_words(found))
             self.others.fill(history.other_rows(found))
+            self.share_words.setText(history.share_words(shares, found.middle))
+            self.shares.fill(history.share_rows(shares))
 
         self.other_words.setText("Working it out, a few seconds...")
-        self.desk._work("others", history.others, done, changes=False,
+        self.desk._work("others", lambda: (history.others(), history.shares()), done, changes=False,
                         failed=lambda _text: self.other_words.setText("This could not be worked out. The rest of the page is not affected."))
 
     def _show_long(self, state: dict) -> None:

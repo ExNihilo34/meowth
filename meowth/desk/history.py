@@ -160,3 +160,46 @@ def other_words(found: Others) -> str:
             f"(S&P 500 {record.percent(found.market_fall)}). Until {turn}, next to the S&P 500, {side([row.early for row in found.rows])}; "
             f"since then, {side([row.late for row in found.rows])}. The last two columns give the gap a year in each half. Do not pick the "
             "best line: small differences here are luck, and a rule that looks best in the past is rarely the best afterwards.")
+
+
+# ------------------------------------------------------------------------------------------- the share kept in the S&P 500
+
+SHARE_COLUMNS = ("Always in the S&P 500", "Growth a year", "Worst fall", "Later half: growth a year", "Later half: worst fall")
+
+
+@dataclass(frozen=True)
+class Share:
+    name: str
+    order: float
+    per_year: float
+    fall: float
+    late: float  # growth a year in the later half
+    late_fall: float
+
+
+def _share(name: str, order: float, line: list[tuple[date, float]]) -> Share:
+    half, end = len(line) // 2, len(line) - 1  # the same halves as in others()
+
+    def pace(first: int) -> float:
+        return (line[end][1] / line[first][1]) ** (12 / (end - first)) - 1
+
+    return Share(name, order, pace(0), record.worst_drop(growth(line))[0], pace(half), record.worst_drop(growth(line[half:]))[0])
+
+
+@lru_cache(maxsize=1)
+def shares() -> tuple[Share, ...]:
+    """The plain rule with each fixed share in the S&P 500, and the S&P 500 alone."""
+    rows = [_share(f"{core:.0%}" + (", the plain rule" if core == 0 else ""), core, replay(core).rule) for core in CORES]
+    return (*rows, _share("100%, only the S&P 500", 1.0, replay(0.0).market))
+
+
+def share_rows(found: tuple[Share, ...]) -> list[tuple[model.Cell, ...]]:
+    return [((row.name, row.order), *((record.percent(n), n) for n in (row.per_year, row.fall, row.late, row.late_fall))) for row in found]
+
+
+def share_words(found: tuple[Share, ...], middle: date) -> str:
+    plain, market = found[0], found[-1]
+    return (f"The setting core_weight (the index core dial in the user guide) keeps a fixed share of the pot in the S&P 500 and gives the rest to the rule. Since "
+            f"{middle:%B %Y} the plain rule grew {record.percent(plain.late)} a year with a worst fall of {record.percent(plain.late_fall)}; "
+            f"the S&P 500 grew {record.percent(market.late)} with {record.percent(market.late_fall)}. A larger share moves the result towards "
+            "the S&P 500, its falls included. Which of the two you prefer is your choice; this page changes nothing.")
