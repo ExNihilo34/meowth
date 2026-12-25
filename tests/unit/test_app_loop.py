@@ -64,10 +64,11 @@ class Clock:
 
 def test_every_command_needs_a_home(tmp_path, capsys, monkeypatch):
     monkeypatch.delenv("MEOWTH_HOME", raising=False)
+    beside = list(ROOT.parent.glob("config.toml"))  # the code folder may itself sit inside a real home folder
     for command in (["status"], ["rebalance", "--dry-run"], ["liquidate"], ["open"], ["doctor"], ["run"]):
         assert main(command) == 2
         assert "--home" in capsys.readouterr().out
-    assert list(ROOT.parent.glob("config.toml")) == []  # nothing was created beside the code folder
+    assert list(ROOT.parent.glob("config.toml")) == beside  # nothing was created beside the code folder
     result = cli("status", env_extra={"MEOWTH_HOME": str(tmp_path / "from-env")})
     assert result.returncode == 0 and (tmp_path / "from-env" / "config.toml").is_file()
     assert cli("status").returncode == 2

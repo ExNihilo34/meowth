@@ -41,7 +41,7 @@ Meowth uses two folders side by side:
 
 ```
 C:\AI Agent\Meowth\           <- the HOME folder: your settings and data
-    CURRENT                      one line: the name of the code folder, e.g. Meowth_v1.11.0
+    CURRENT                      one line: the name of the code folder, e.g. Meowth_v2.0.0
     config.toml  .env            your settings (Meowth reads them, never changes them)
     start_meowth.bat  restart_meowth.bat  open_dashboard.bat
     data\  logs\  backups\  proposals\  health.json
@@ -84,9 +84,11 @@ Then, in the home folder:
 - `start_meowth.bat` starts Meowth and keeps it running. If something is wrong the window stays
   open and says which file to fix; details are in `logs\meowth.log`.
 - `open_dashboard.bat` opens the dashboard in your browser.
-- `open_window.bat` (from 1.3.0) opens Meowth's desktop window: the same numbers, Approve / Deny and
-  Pause buying in a native window. It talks to the running Meowth only; closing it changes nothing.
-  Copy it from `home_template\` into an older home folder once.
+- `open_window.bat` opens Meowth's desktop window. From 2.0.0 this is a new native window (Qt, no browser inside):
+  Overview, Holdings, Plan, Approvals, Activity, Reports, News, Money and Fleet chat. It talks to the running Meowth
+  only; closing it changes nothing. It cannot sell a holding or change a trading setting. Problems of the window are
+  written to `logs\window.log`. Without the package PySide6 the classic window opens instead; to choose that one
+  yourself: `python -m meowth window --classic --home <home folder>`.
 - From 1.5.0 the window has a page **Money**: whether each bot uses all of its own account (the default from 1.5.1) or a mix, and an optional ceiling per bot
   (`C:\AI Agent\fleet\allocation_settings.json`). It matters once `pot_source = "buying_power"` is in config.toml
   and Meowth trades real money; see USER_GUIDE.txt section 14.

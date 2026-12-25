@@ -146,13 +146,14 @@ def fleet_budget_view(folder: Path | None = None) -> dict | None:
         return None
 
 
-def gather(api: Api, want_series: bool = True, budget_folder: Path | None = None) -> dict:
+def gather(api: Api, want_series: bool = True, budget_folder: Path | None = None,
+           activity_rows_wanted: int = ACTIVITY_ROWS) -> dict:
     """Everything one refresh shows. Never raises: {"ok": False, "reason": ...} when Meowth is silent."""
     out: dict[str, Any] = {"ok": False, "reason": "", "at": time.time(), "budget": fleet_budget_view(budget_folder),
                            "allocation": allocation_view(budget_folder), "news": news_view(api.home)}
     try:
         out["state"] = api.get("/api/state")
-        out["activity"] = api.get(f"/api/activity?limit={ACTIVITY_ROWS}")
+        out["activity"] = api.get(f"/api/activity?limit={int(activity_rows_wanted)}")
         if want_series:
             out["equity"] = api.get("/api/series?metric=equity").get("points", [])
             out["benchmark"] = api.get("/api/series?metric=benchmark").get("points", [])
@@ -214,7 +215,7 @@ def news_side_text(view: dict | None) -> dict[str, str]:
     st, guard = view.get("state") or {}, view.get("guard") or {}
     when = st.get("last_checked")
     try:
-        checked = datetime.fromisoformat(str(when)).astimezone().strftime("%a %b %d, %I:%M %p") if when else "never"
+        checked = datetime.fromisoformat(str(when)).astimezone().strftime("%a %b %d, %I:%M %p").replace(", 0", ", ") if when else "never"
     except ValueError:
         checked = "never"
     sources = f"Last checked: {checked}."
@@ -514,8 +515,12 @@ def money_rows(view: dict | None) -> list[tuple[str, str, str, str, str, str]]:
 
 def start_meowth(home: Path) -> bool:
     """Start Meowth in its own console window (start_meowth.bat of the home folder)."""
-    script = Path(home) / "start_meowth.bat"
-    if not script.is_file():
+    return start_script(Path(home) / "start_meowth.bat", home)
+
+
+def start_script(script: Path, home: Path) -> bool:
+    """Run one of the home folder's own .bat files in a console window of its own."""
+    if not Path(script).is_file():
         return False
     flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
     subprocess.Popen(["cmd.exe", "/c", str(script)], cwd=str(home), creationflags=flags, close_fds=True)  # noqa: S603
@@ -1121,7 +1126,8 @@ class Window:
             parts.append("HALTED: nothing is sent to the broker (no buys, no sells) until you lift the halt. Orders "
                          "already at the broker are not cancelled. " + str(state.get("halt_reason") or ""))
         if state.get("needs_attention") and state.get("attention"):
-            parts.append(str(state["attention"]))
+            listed = state["attention"]  # the engine gives a list of sentences
+            parts.append("; ".join(str(item) for item in listed) if isinstance(listed, (list, tuple)) else str(listed))
         if state.get("trading_paused"):
             parts.append(f"Trading is paused: {state['trading_paused']}")
         for warning in state.get("config_warnings") or []:

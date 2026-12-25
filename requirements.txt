@@ -1,4 +1,3 @@
-# Meowth 1.3.0
 # Needed at run time (time zone data for zoneinfo on Windows):
 tzdata>=2024.1
 
@@ -9,3 +8,6 @@ discord.py>=2.4
 mcp>=2.3
 
 # Chat calls the Anthropic API with the standard library: no AI SDK is needed.
+
+# The desktop window; requirements-window.txt has the same version with checksums.
+PySide6-Essentials==6.12.1

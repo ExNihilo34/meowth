@@ -1,30 +1,26 @@
 @echo off
-rem Undo of Install_Meowth_v1.11.0.bat (made by Claude 2026-12-20, strategy iteration 1). Type BACK.
-rem It points CURRENT back at the version that ran before 1.11.0 (the installer noted it in
-rem _backup_before_claude\iteration01_v1.11.0\CURRENT_before_v1110.txt), asks Meowth to stop, runs the read-only
-rem Robinhood check with that version (Meowth only invests with a version that passed it; it places nothing),
-rem starts Meowth again through its Windows task and waits until it reports.
-rem config.toml is put back to the copy made before the install (an older Meowth refuses to start with the
-rem rebalance_band setting it does not know). Settings you changed AFTER the install must be made again.
-rem This file places no order. Exit code 0 when Meowth runs the version before, or was not on 1.11.0 at all.
+rem Undo of Install_Meowth.bat for Meowth @VERSION@. Double-click it and type BACK.
+rem It points CURRENT back at the version that ran before (the installer noted it), asks Meowth to stop, runs the
+rem read-only Robinhood check with that version (it places nothing), starts Meowth again through its Windows task
+rem and waits until it reports. config.toml is not touched: this version changed nothing in it.
+rem This file places no order. Exit code 0 when Meowth runs the version before, or was not on @VERSION@ at all.
 setlocal EnableExtensions
 set "RC=1"
 set "HOME_DIR=C:\AI Agent\Meowth"
 if not "%~1"=="" set "HOME_DIR=%~1"
-set "BACKUP=%HOME_DIR%\_backup_before_claude\iteration01_v1.11.0"
-set "LOG=%HOME_DIR%\logs\claude_rollback_v1110.txt"
-set "TOOL=%HOME_DIR%\Meowth_v1.11.0\tools\release_tool_1110.py"
-title Meowth: back from 1.11.0
+set "BACKUP=%HOME_DIR%\_backup_before_claude\install_v@VERSION@"
+set "LOG=%HOME_DIR%\logs\rollback_v@VERSION@.txt"
+set "TOOL=%HOME_DIR%\Meowth_v@VERSION@\tools\release_tool.py"
+title Meowth: back from @VERSION@
 if not exist "%HOME_DIR%\CURRENT" goto nohome
 set "NOW="
 for /f "usebackq delims=" %%v in ("%HOME_DIR%\CURRENT") do if not defined NOW set "NOW=%%v"
-if /i not "%NOW%"=="Meowth_v1.11.0" goto notonit
+if /i not "%NOW%"=="Meowth_v@VERSION@" goto notonit
 set "OLD="
-if not exist "%BACKUP%\CURRENT_before_v1110.txt" goto nonote
-for /f "usebackq delims=" %%v in ("%BACKUP%\CURRENT_before_v1110.txt") do if not defined OLD set "OLD=%%v"
-if /i "%OLD%"=="Meowth_v1.10.0" goto oldok
-if /i "%OLD%"=="Meowth_v1.10.1" goto oldok
-if /i "%OLD%"=="Meowth_v1.10.2" goto oldok
+if not exist "%BACKUP%\CURRENT_before.txt" goto nonote
+for /f "usebackq delims=" %%v in ("%BACKUP%\CURRENT_before.txt") do if not defined OLD set "OLD=%%v"
+if /i "%OLD%"=="Meowth_v1.11.0" goto oldok
+if /i "%OLD:~0,9%"=="Meowth_v2" goto oldok
 goto nonote
 :oldok
 set "OLDVER=%OLD:Meowth_v=%"
@@ -32,16 +28,14 @@ set "OLDDIR=%HOME_DIR%\%OLD%"
 set "OLDPY=%OLDDIR%\.venv\Scripts\python.exe"
 if not exist "%OLDPY%" goto noold
 if not exist "%OLDDIR%\meowth\__main__.py" goto noold
-if not exist "%BACKUP%\config_before_v1110.toml" goto nonote
-echo This puts Meowth back to %OLD% and config.toml back to the copy from before the install.
+echo This puts Meowth back to %OLD%. Your settings stay as they are.
 echo Meowth is off for about a minute.
 echo.
 set "ANSWER="
 set /p "ANSWER=Type BACK and press Enter to go back, or just press Enter to cancel: "
 if /i not "%ANSWER%"=="BACK" goto cancelled
 if not exist "%HOME_DIR%\logs" mkdir "%HOME_DIR%\logs"
-echo [%date% %time%] rollback from 1.11.0 to %OLD% started (BACK was typed) > "%LOG%"
-copy /y "%HOME_DIR%\config.toml" "%BACKUP%\config_at_rollback_v1110.toml" >nul
+echo [%date% %time%] rollback from @VERSION@ to %OLD% started (BACK was typed) > "%LOG%"
 >"%HOME_DIR%\CURRENT" echo %OLD%
 echo [%date% %time%] CURRENT names %OLD% >> "%LOG%"
 cd /d "%OLDDIR%"
@@ -57,8 +51,6 @@ if %TRIES% GTR 120 goto stuck
 ping -n 3 127.0.0.1 >nul
 goto waitstop
 :recheck
-copy /y "%BACKUP%\config_before_v1110.toml" "%HOME_DIR%\config.toml" >nul
-echo [%date% %time%] config.toml is the copy from before the install >> "%LOG%"
 echo Checking Robinhood with %OLD% (read-only, places nothing)...
 "%OLDPY%" -m meowth doctor --broker --home "%HOME_DIR%" >> "%LOG%" 2>&1
 if errorlevel 1 echo NOTE: that check did not pass. %OLD% runs, but invests again only once the check passes. Tell Claude.
@@ -80,7 +72,7 @@ goto end
 :done
 echo [%date% %time%] rollback finished: OK, Meowth %OLDVER% reports >> "%LOG%"
 echo.
-echo Done. Meowth %OLDVER% is running again. config.toml is the copy from before the install.
+echo Done. Meowth %OLDVER% is running again.
 set "RC=0"
 goto end
 
@@ -89,12 +81,12 @@ echo Meowth's home folder was not found at %HOME_DIR%. Nothing was changed.
 goto end
 
 :notonit
-echo Meowth is on "%NOW%", not on 1.11.0, so there is nothing to undo. Nothing was changed.
+echo Meowth is on "%NOW%", not on @VERSION@, so there is nothing to undo. Nothing was changed.
 set "RC=0"
 goto end
 
 :nonote
-echo The note of which version ran before 1.11.0 is missing or names an unknown version.
+echo The note of which version ran before @VERSION@ is missing or names an unknown version.
 echo Nothing was changed. Tell Claude.
 goto end
 

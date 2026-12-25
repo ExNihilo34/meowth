@@ -2,9 +2,13 @@
 .env
 *.env
 !.env.example
-data/
+/data/
+/home/data/
+/home_template/data/
 logs/
 backups/
+Backups/
+_local/
 _backup_before_claude/
 .venv/
 __pycache__/

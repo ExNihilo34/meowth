@@ -455,21 +455,32 @@ in their own updates, they ignore Meowth's posts in #break_room.
 12. NEW IN 1.3.0: THE WINDOW, HANDS-FREE, AND THE SHARED CHAT BUDGET
 ==============================================================================
 
-THE WINDOW. Double-click open_window.bat in the home folder
-(C:\AI Agent\Meowth). A black window with orange and cyan opens:
+THE WINDOW (new in 2.0.0; the first one came with 1.3.0). Double-click
+open_window.bat in the home folder (C:\AI Agent\Meowth). The first line
+says whether everything is all right or what needs you:
 
   Overview    Total value, cash, invested, gains, how many orders wait for
               you, the hands-free meter, and a chart of Meowth against the
               same money in the whole market.
-  Holdings    Each fund Meowth holds, its price, value and gain.
+  Holdings    Each fund Meowth holds, its price, value and gain. Click a
+              column to sort; type to find one; save it for Excel.
+  Plan        What a rebalance would do right now and why. It only asks;
+              nothing is ever sent from there.
   Approvals   Every order that waits for your yes, with Approve and Deny.
               A real-money order asks "are you sure" first.
-  Activity    The log of what Meowth did, newest first.
+  Activity    The log of what Meowth did, newest first. Search it, show
+              one kind only, click a line to read all of it.
+  Reports     Money in, money out and income for the days you choose.
+  News        Headlines that may matter, and the Event guard.
+  Money       How much of its account each bot may use.
   Fleet chat  How much of today's shared chat money the bots have used.
 
-Pause buying stops new buys (selling still works); the same button allows
-buying again. Web dashboard opens the browser page, which still has the
-two-step Liquidate. The window itself cannot sell and cannot change a
+Keys: Ctrl+1 to Ctrl+9 for the pages, Ctrl+F to search, F5 to refresh,
+Ctrl+ and Ctrl- for larger or smaller text, F1 for help.
+
+Pause buying stops new buys (selling still works); "Allow buying again"
+undoes it. More > Open the web dashboard opens the browser page, which still
+has the two-step Liquidate. The window itself cannot sell and cannot change a
 setting. Closing it changes nothing: Meowth keeps running. If Meowth is not
 running the window says so and shows a Start Meowth button.
 

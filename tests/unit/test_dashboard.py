@@ -152,6 +152,7 @@ def test_server_binds_loopback_only_and_serves(app):
     import urllib.request
     import threading
 
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # this PC itself: never through a proxy
     server = DashboardServer(0, app)
     try:
         assert server.server_address[0] == "127.0.0.1" and DashboardServer.allow_reuse_address is False
@@ -159,10 +160,10 @@ def test_server_binds_loopback_only_and_serves(app):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         base = f"http://127.0.0.1:{server.server_port}"
-        with urllib.request.urlopen(base + "/", timeout=5) as response:
+        with direct.open(base + "/", timeout=5) as response:
             assert response.status == 200 and b"Meowth" in response.read()
         request = urllib.request.Request(base + "/api/state", headers={"Authorization": f"Bearer {TOKEN}"})
-        with urllib.request.urlopen(request, timeout=5) as response:
+        with direct.open(request, timeout=5) as response:
             assert json.loads(response.read())["mode"] == "practice"
         with pytest.raises(OSError):
             DashboardServer(server.server_port)  # the port is never shared

@@ -452,13 +452,24 @@ def cmd_open(args: argparse.Namespace) -> int:
 
 def cmd_window(args: argparse.Namespace) -> int:
     """1.3.0: the desktop window. It only talks to the running Meowth; closing it changes nothing."""
-    from . import window
-
     home = Path(args.home).resolve()
     if not home.is_dir():
         _say(f"The home folder {home} was not found.")
         return EXIT_ERROR
-    return window.main(home, getattr(args, "page", None))
+    page = getattr(args, "page", None)
+    if not getattr(args, "classic", False):
+        try:
+            from .desk.app import main as open_desk
+        except ImportError as exc:  # PySide6 is not in this Python: the first window needs nothing extra
+            log.warning("The new window cannot open here (%s); opening the classic one", exc)
+        else:
+            try:
+                return open_desk(home, page)
+            except Exception:  # noqa: BLE001 - whatever is wrong with it, the owner still gets a window
+                log.exception("The new window failed; opening the classic one")
+    from . import window
+
+    return window.main(home, page)
 
 
 def _start_detached(script: Path, home: Path) -> None:
@@ -866,7 +877,8 @@ def build_parser() -> argparse.ArgumentParser:
     add("watchdog", cmd_watchdog, "Check once: start Meowth when it is not running and was not stopped on purpose.")
     desk = add("window", cmd_window,
                "Open Meowth's desktop window (works while Meowth runs; shows a Start button when it does not).")
-    desk.add_argument("--page", default=None, help="the page to open on: Overview, Holdings, Approvals, Activity or 'Fleet chat'")
+    desk.add_argument("--page", default=None, help="the page to open on: Overview, Holdings, Plan, Approvals, Activity, Reports, News, Money or 'Fleet chat'")
+    desk.add_argument("--classic", action="store_true", help="open the window of versions 1.3 to 1.11 instead of the new one")
     words = add("reply-words", cmd_reply_words,
                 "Average words per chat reply after the first one in a conversation (from logs/meowth.log).")
     words.add_argument("--no-record", action="store_true", help="only print; do not append a fleet metric line")

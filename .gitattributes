@@ -1,0 +1,5 @@
+# The release list compares files by sha256, so every checkout must have the same line endings.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.zip binary

@@ -1,0 +1,274 @@
+"""The window itself, end to end against a made-up Meowth."""
+
+from __future__ import annotations
+
+import threading
+from datetime import date
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+
+from meowth import window as classic
+from meowth.desk import app as desk_app
+from meowth.desk import model
+
+
+def words(widget):
+    return "\n".join(w.text() for w in widget.findChildren(QLabel) if w.isVisible())
+
+
+def press(page, text):
+    QApplication.processEvents()  # new rows appear on the next turn of the event loop
+    found = [b for b in page.findChildren(QPushButton) if b.text() == text and b.isVisible()]
+    assert found, f"no button {text!r}"
+    assert found[0].isEnabled()
+    QTest.mouseClick(found[0], Qt.MouseButton.LeftButton)
+
+
+def test_every_page_opens_by_keyboard_and_shows_its_figures(opened, qt):
+    desk, _ = opened(waiting=2)
+    desk.activateWindow()
+    for number, name in enumerate(model.PAGES, start=1):
+        desk.show_page(name)
+        qt.processEvents()
+        assert desk.stack.currentWidget() is desk.pages[name] and desk.nav[name].isChecked(), number
+    desk.show_page("Overview")
+    assert "$6,008.07" in words(desk.pages["Overview"]) and desk.nav["Approvals"].text() == "Approvals  (2)"
+
+
+def test_approving_real_money_asks_first_and_no_means_no(opened, pump):
+    desk, demo = opened(waiting=1)
+    desk.show_page("Approvals")
+    asked = []
+    desk.sure = lambda *a, **k: asked.append(a) or False
+    press(desk.pages["Approvals"], "Approve...")
+    pump(seconds=0.2)
+    assert asked and demo.approvals.items["demo0"]["status"] == "pending"
+    desk.sure = lambda *a, **k: True
+    press(desk.pages["Approvals"], "Approve...")
+    assert pump(lambda: demo.approvals.items["demo0"]["status"] == "approved")
+    assert pump(lambda: not desk.busy)
+
+
+def test_a_double_click_sends_one_answer(opened, pump, monkeypatch):
+    desk, demo = opened(waiting=2)
+    sent, gate, real = [], threading.Event(), desk.api.post
+    monkeypatch.setattr(desk.api, "post", lambda path, *a: (sent.append(path), gate.wait(3), real(path, *a))[-1])
+    item = model.approvals(desk.snapshot["state"])[0]
+    desk.decide(item, "deny")
+    desk.decide(item, "deny")
+    gate.set()
+    assert pump(lambda: not desk.busy) and len(sent) == 1
+    assert [i["status"] for i in demo.approvals.items.values()] == ["denied", "pending"]
+
+
+def test_no_answer_to_an_action_is_reported_as_uncertain(opened, pump, monkeypatch):
+    desk, _ = opened()
+
+    def silent(*_a):
+        raise classic.ApiError("Meowth is not running", 0)
+
+    monkeypatch.setattr(desk.api, "post", silent)
+    desk.toggle_buying()
+    assert pump(lambda: not desk.busy)
+    assert "not certain" in desk.notice.text() and desk.notice.isVisible()
+
+
+def test_pause_and_halt_go_there_and_back(opened, pump):
+    desk, demo = opened()
+    page = desk.pages["Overview"]
+    desk.show_page("Overview")
+    press(page, "Pause buying")
+    assert pump(lambda: demo.engine.stop_file.exists() and not desk.busy)
+    desk.render_snapshot(desk.read())
+    press(page, "Allow buying again")
+    assert pump(lambda: not demo.engine.stop_file.exists() and not desk.busy)
+    desk.render_snapshot(desk.read())
+    desk.sure = lambda *a, **k: True
+    press(page, "Halt everything...")
+    assert pump(lambda: demo.engine.halt and not desk.busy)
+    desk.render_snapshot(desk.read())
+    assert desk.pill.text() == "Halted" and "Everything is halted" in words(page)
+    press(page, "Lift the halt...")
+    assert pump(lambda: not demo.engine.halt)
+
+
+def test_lost_connection_keeps_the_last_figures_marked_old_and_blocks_actions(opened, qt):
+    desk, demo = opened(waiting=1)
+    demo.vanish()
+    desk.render_snapshot(desk.read())
+    page = desk.pages["Overview"]
+    desk.show_page("Overview")
+    assert "$6,008.07" in words(page) and "Figures from" in desk.status.text() and desk.pill.text() == "Not running"
+    assert not page.halt.isEnabled() and not page.pause.isEnabled()
+    desk.show_page("Approvals")
+    assert not any(b.isEnabled() for b in desk.pages["Approvals"].findChildren(QPushButton))
+    demo.connect()
+    desk.render_snapshot(desk.read())
+    assert desk.pill.text() == "Live, real money"
+
+
+def test_never_connected_shows_no_empty_figures(opened, tmp_path, qt):
+    desk = desk_app.Desk(tmp_path, poll=False)
+    desk.show()
+    desk.render_snapshot(desk.read())
+    qt.processEvents()
+    shown = words(desk.pages["Overview"])
+    assert "Meowth is not running" in shown and "Total value" not in shown and not (tmp_path / "data").exists()
+    for name in model.PAGES:
+        desk.show_page(name)
+    desk.deleteLater()
+
+
+def test_a_refresh_keeps_choice_scroll_and_order(opened, qt):
+    desk, demo = opened()
+    desk.show_page("Activity")
+    table = desk.pages["Activity"].table
+    table.selectRow(40)
+    qt.processEvents()
+    chosen, place = table.current_row(), table.verticalScrollBar().value()
+    demo.ledger.log("order", "a new line on top")
+    desk.render_snapshot(desk.read())
+    assert table.current_row() == chosen and place > 0 and table.verticalScrollBar().value() == place
+    assert table.shown_rows()[0][2][0] == "a new line on top"
+
+
+def test_search_filter_and_whole_text(opened):
+    desk, _ = opened()
+    desk.show_page("Activity")
+    page = desk.pages["Activity"]
+    page.find.setText("third try")
+    assert {r[1][0] for r in page.table.shown_rows()} == {"Problem"} and "match" in page.lead_label.text()
+    page.table.selectRow(0)
+    assert len(page.detail.text()) > 400  # the first window cut this at 300
+    page.find.setText("zzz")
+    assert "Nothing matches" in page.lead_label.text() and not page.save.isEnabled()
+    page.find.clear()
+    page.kind.setCurrentText("Order")
+    assert {r[1][0] for r in page.table.shown_rows()} == {"Order"}
+
+
+def test_csv_holds_what_is_on_the_screen(opened, tmp_path):
+    desk, _ = opened()
+    desk.show_page("Holdings")
+    page = desk.pages["Holdings"]
+    page.find.setText("hhh")
+    out = tmp_path / "x.csv"
+    assert desk.save_csv("Meowth holdings", model.HOLDINGS_COLUMNS, page.table.shown_rows(), path=str(out))
+    text = out.read_bytes()
+    assert text.startswith(b"\xef\xbb\xbf") and text.count(b"\r\n") == 2 and b"HHHH,1.02,402.7,455.21" in text
+    assert desk.save_csv("x", ("a",), [], path=str(tmp_path / "no" / "x.csv")) is False and "Not saved" in desk.notice.text()
+
+
+def test_reports_ask_for_local_days_and_refuse_swapped_dates(opened, pump):
+    desk, demo = opened()
+    desk.show_page("Reports")
+    page = desk.pages["Reports"]
+    assert pump(lambda: page.result.isVisible() and not desk.busy)
+    assert "+$47.45" in words(page)
+    desk.ask_report(date(2026, 3, 1), date(2026, 3, 2))
+    assert pump(lambda: not desk.busy)
+    assert demo.ledger.asked[-1] == model.utc_bounds(date(2026, 3, 1), date(2026, 3, 2))
+    page.period.setCurrentText("Pick dates")
+    page.start.setDate(page.end.date())
+    page.end.setDate(page.end.date().addDays(-3))
+    page._ask()
+    assert "after the last day" in page.problem.text() and page.problem.isVisible()
+
+
+def test_the_plan_only_asks_and_says_when_nothing_answered(opened, pump, monkeypatch):
+    from meowth import runner
+
+    desk, _ = opened()
+    desk.show_page("Plan")
+    answers = [{"message": "ok", "plan": {"ok": True, "orders": [], "notes": []}}, None]
+    calls = []
+    monkeypatch.setattr(runner, "hand_over", lambda paths, action, by: calls.append(action) or answers.pop(0))
+    page = desk.pages["Plan"]
+    press(page, "Work out the plan")
+    assert pump(lambda: not desk.busy) and page.summary.text().startswith("No orders")
+    press(page, "Work it out again")
+    assert pump(lambda: not desk.busy) and "did not answer in time" in page.summary.text()
+    assert calls == ["plan", "plan"]
+
+
+def test_money_keeps_an_edit_through_a_refresh_and_saves_what_is_shown(opened):
+    desk, demo = opened()
+    desk.show_page("Money")
+    page = desk.pages["Money"]
+    assert not page.dirty and not page.save.isEnabled()
+    page.pool.setChecked(True)
+    page.mix.setValue(63)  # the first window could only do steps of 5
+    tick, amount = page.limits["Zapp"]
+    tick.setChecked(True)
+    amount.setValue(1234.56)
+    desk.render_snapshot(desk.read())
+    assert page.dirty and page.mix.value() == 63
+    desk.sure = lambda *a, **k: False
+    desk.save_money()
+    assert page.dirty
+    desk.sure = lambda *a, **k: True
+    desk.save_money()
+    assert not page.dirty and page.stored(classic.allocation_view(demo.fleet)) == (classic.SHARED_POOL, 63, None, 1234.56)
+    page.mix.setValue(10)
+    desk.sure = lambda *a, **k: False
+    desk.close()
+    assert desk.isVisible()  # unsaved: asked, and the answer was no
+    page.reload()
+    assert page.mix.value() == 63
+
+
+def test_text_size_page_and_range_are_remembered(opened):
+    desk, demo = opened()
+    desk._step_text(1)
+    desk.set_range("1M")
+    desk.show_page("News")
+    desk.close()
+    again = desk_app.Desk(demo.home, poll=False, fleet_folder=demo.fleet)
+    assert (again.page, again.scale, again.prefs["chart_range"]) == ("News", 1.15, "1M")
+    again._text_size(100, keep=False)
+    again.deleteLater()
+
+
+@pytest.mark.parametrize("size, percent", [((760, 520), 100), ((1366, 768), 150), ((3440, 1440), 100)])
+def test_no_button_or_page_is_cut_off(opened, qt, size, percent):
+    desk, _ = opened(waiting=3)
+    desk._text_size(percent, keep=False)
+    desk.resize(*size)
+    for name in model.PAGES:
+        desk.show_page(name)
+        qt.processEvents()
+        page = desk.pages[name]
+        assert page.width() <= desk.width() - desk.rail.width()
+        for made in page.findChildren(QPushButton):
+            if made.isVisible() and made.text():
+                assert made.width() >= made.fontMetrics().horizontalAdvance(made.text()), (name, made.text())
+        top = [page.top.itemAt(n).widget() for n in range(page.top.count()) if page.top.itemAt(n).widget()]
+        for a, b in zip([w for w in top if w.isVisible()], [w for w in top if w.isVisible()][1:]):
+            assert a.geometry().right() < b.geometry().left(), (name, "overlap")
+    desk._text_size(100, keep=False)
+
+
+def test_outside_text_is_never_read_as_markup(opened):
+    desk, _ = opened(notices=["<b>bold</b><img src='http://example.com/x.png'>"])
+    shown = [w for w in desk.pages["Overview"].findChildren(QLabel) if "<b>" in w.text()]
+    assert shown and all(w.textFormat() == Qt.TextFormat.PlainText for w in shown)
+
+
+def test_the_background_refresh_runs_and_stops(opened, pump, qt):
+    _desk, demo = opened()
+    desk = desk_app.Desk(demo.home, fleet_folder=demo.fleet)
+    assert pump(lambda: desk.snapshot.get("ok"))
+    desk.close()
+    assert pump(lambda: not any(t.name == "meowth-desk-poll" for t in threading.enumerate()))
+    desk.deleteLater()
+
+
+def test_the_window_has_no_way_to_sell_or_to_change_a_setting():
+    from pathlib import Path
+
+    text = "\n".join(p.read_text(encoding="utf-8") for p in Path(desk_app.__file__).parent.glob("*.py"))
+    for banned in ("/api/liquidate", "config.toml", "LIVE_OK", "/api/settings", "\"rebalance\", None", "QtWebEngine"):
+        assert banned not in text
