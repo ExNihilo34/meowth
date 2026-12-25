@@ -47,3 +47,4 @@
 - v2.14.0 | 2026-12-24 | software-rebuild run 15 | fixes from a third independent review: moved-in shares are kept even when their file is damaged or lost, the report for Claude hides more, clearer answers. No change to config.toml, to any limit or to which funds Meowth picks. See docs/CHANGES_2.14.0.md.
 - v2.15.0 | 2026-12-24 | software-rebuild run 16 | Holdings shows what a fall in prices would cost; the window stays readable with larger text. No change to config.toml, to any limit or to how Meowth trades. See docs/CHANGES_2.15.0.md.
 - v2.15.1 | 2026-12-24 | software-rebuild run 17 | smaller fixes from a fourth independent review. No change to config.toml, to any limit or to how Meowth trades. See docs/CHANGES_2.15.1.md.
+- v2.15.2 | 2026-12-24 | software-rebuild run 18 | requests nobody waits for any more leave no file behind; replaces 2.15.1. No change to config.toml, to any limit or to how Meowth trades. See docs/CHANGES_2.15.2.md.

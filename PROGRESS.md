@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.15.2 (run 18): the candidate, replaces 2.15.1
+
+- 2.15.1 answered requests of any age and so left answer files behind; one older check failed. Undone here.
+- Next: the final review from a clean checkout of this commit.
+
 ## 2.15.1 (run 17): the fourth independent review
 
 - Done: its five findings and the small ones. It found no path to a wrong order.
