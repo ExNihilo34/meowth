@@ -877,7 +877,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("watchdog", cmd_watchdog, "Check once: start Meowth when it is not running and was not stopped on purpose.")
     desk = add("window", cmd_window,
                "Open Meowth's desktop window (works while Meowth runs; shows a Start button when it does not).")
-    desk.add_argument("--page", default=None, help="the page to open on: Overview, Holdings, Plan, Approvals, Activity, Reports, News, Money or 'Fleet chat'")
+    desk.add_argument("--page", default=None, help="the page to open on: Overview, Holdings, Plan, Approvals, Activity, Performance, Reports, News or Money")
     desk.add_argument("--classic", action="store_true", help="open the window of versions 1.3 to 1.11 instead of the new one")
     words = add("reply-words", cmd_reply_words,
                 "Average words per chat reply after the first one in a conversation (from logs/meowth.log).")

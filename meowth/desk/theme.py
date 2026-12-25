@@ -192,9 +192,9 @@ def _strokes(name: str) -> list[QPainterPath]:
     elif name == "Money":
         path.addRoundedRect(QRectF(2.5, 5, 15, 10.5), 1.5, 1.5)
         path.addEllipse(QRectF(7.8, 8, 4.4, 4.4))
-    elif name == "Fleet chat":
-        path.addRoundedRect(QRectF(3, 3.5, 14, 10), 2, 2)
-        line((6.5, 13.5), (6.5, 17), (10, 13.5))
+    elif name == "Performance":
+        line((3, 3.5), (3, 16.5), (17, 16.5))
+        line((6, 13), (9.5, 9), (12, 11), (16.5, 5))
     return [path]
 
 

@@ -18,7 +18,8 @@ from .. import login_watch
 from ..util import money, parse_ts
 from ..window import _num, approval_text, hands_free_text, signed
 
-PAGES = ("Overview", "Holdings", "Plan", "Approvals", "Activity", "Reports", "News", "Money", "Fleet chat")
+PAGES = ("Overview", "Holdings", "Plan", "Approvals", "Activity", "Performance", "Reports", "News", "Money")
+MOVED = {"Fleet chat": "Money"}  # pages of earlier windows, for launchers and memories that still name them
 SIGN_IN_SOON = timedelta(hours=48)
 RANGES = {"1W": 7, "1M": 31, "3M": 92, "1Y": 366, "All": None}
 
@@ -237,8 +238,9 @@ def points(series: Any) -> list[tuple[date, float]]:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             continue
         try:
-            out.append((date.fromisoformat(str(item[0])[:10]), float(value)))
-        except ValueError:
+            stamp = str(item[0])  # a full time is shown on the day it was here, not on the day it was in London
+            out.append((parse_ts(stamp).astimezone().date() if len(stamp) > 10 else date.fromisoformat(stamp), float(value)))
+        except (TypeError, ValueError, OverflowError, OSError):
             continue
     return sorted(out, key=lambda point: point[0])
 

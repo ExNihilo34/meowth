@@ -58,14 +58,31 @@ class FakeLedger:
         mine = metric == "equity"
         out = []
         for n, day in enumerate(self.days):
-            base = 5200 + n * (13.5 if mine else 11) + (130 if mine else 85) * math.sin(n / (5.1 if mine else 7.3))
-            out.append([day.isoformat(), round(base, 2)])
+            base = 5200 + n * (12 if mine else 9.5) + (130 if mine else 85) * math.sin(n / (5.1 if mine else 7.3)) + (100 if n >= 40 else 0)
+            out.append([f"{day.isoformat()}T21:05:00+00:00", round(base, 2)])
         return out
 
     def summary(self, start: str, end: str) -> dict:
         self.asked.append((start, end))
         return {"start": start, "end": end, "fills": 9, "buys_usd": 1204.11, "sells_usd": 833.4, "fees_usd": 0.04, "dividends_usd": 6.18,
                 "realized_pnl_usd": 41.27, "deposits_usd": 100.0, "withdrawals_usd": 0.0, "text": ""}
+
+    def entries(self, limit: int = 5000) -> list:
+        """A deposit, a buy for every holding, a second deposit, and one fund that came and went."""
+        def at(day: int) -> str:
+            return f"{self.days[min(day, len(self.days) - 1)].isoformat()}T18:00:00+00:00"
+
+        def row(day: int, kind: str, key: str, amount: float, **more: Any) -> dict:
+            return {"ts": at(day), "kind": kind, "id": key, "symbol": None, "side": None, "quantity": None, "price": None, "amount_usd": amount,
+                    "fee_usd": 0.0, "realized_usd": 0.0, **more}
+
+        out = [row(0, "deposit", "d0", 5200.0)]
+        for number, (symbol, (shares, cost, _now)) in enumerate(HELD.items()):
+            out.append(row(1 + number * 4, "fill", f"b{number}", round(shares * cost, 2), symbol=symbol, side="buy", quantity=shares, price=cost))
+        out += [row(20, "fill", "z1", 300.0, symbol="ZZZ", side="buy", quantity=10.0, price=30.0),
+                row(40, "deposit", "d1", 100.0), row(45, "dividend", "v1", 6.18, symbol="AAA"),
+                row(48, "fill", "z2", 341.27, symbol="ZZZ", side="sell", quantity=10.0, price=34.127, realized_usd=41.27)]
+        return sorted(out, key=lambda item: item["ts"])[-limit:]
 
     def log(self, kind: str, message: str, data: Any = None, **_k: Any) -> None:
         self.rows.insert(0, {"ts": iso(datetime.now(timezone.utc)), "kind": kind, "message": message, "data": data or {}})
@@ -226,6 +243,8 @@ def shots(out: Path, width: int = 1180, height: int = 760, percent: int = 100) -
                 desk.show_page(page)
                 if page == "Plan" and case == "normal":
                     desk.pages["Plan"].answer(PLAN, "", datetime.now())
+                if page == "Holdings" and case == "normal":
+                    desk.pages[page].table.selectRow(1)
                 if page == "Reports":
                     for _n in range(60):
                         qt.processEvents()

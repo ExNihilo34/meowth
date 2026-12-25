@@ -40,6 +40,7 @@ STATIC_FILES = {
 CONFIRM_TTL_SECONDS = 120.0
 MAX_BODY_BYTES = 65536
 MAX_ACTIVITY = 1000
+MAX_ENTRIES = 5000
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
     "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -206,6 +207,8 @@ class DashboardApp:
             if metric not in SERIES_METRICS:
                 return self._error(400, "metric must be equity, income or benchmark")
             return self._json(200, {"points": self.ledger.series(metric)})
+        if path == "/api/entries":  # 2.1.0: the books themselves, for the window's Performance and Holdings pages
+            return self._json(200, {"entries": self.ledger.entries(MAX_ENTRIES)})
         if path == "/api/approvals":
             return self._json(200, self.approvals.pending())
         return self._error(404, "not found")

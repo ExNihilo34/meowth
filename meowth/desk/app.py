@@ -58,6 +58,7 @@ class Desk(QMainWindow):
         self.busy: set[str] = set()
         self.snapshot: dict = {"ok": False, "reason": "Connecting to Meowth...", "needs": []}
         self.series: tuple[list, list] = ([], [])
+        self.entries: list | None = None  # None: not read, or the running Meowth is too old to give them
         self.last_good: dict | None = None
         self.starting = 0.0
         self.closing, self.wake = threading.Event(), threading.Event()
@@ -154,6 +155,7 @@ class Desk(QMainWindow):
     # ------------------------------------------------------------------ moving around
 
     def show_page(self, name: str) -> None:
+        name = model.MOVED.get(name, name)
         name = name if name in self.pages else "Overview"
         self.page = name
         self.nav[name].setChecked(True)
@@ -229,11 +231,19 @@ class Desk(QMainWindow):
         """One refresh. Runs on a worker thread and never raises."""
         try:
             shot = classic.gather(self.api, want_series, self.fleet_folder, ACTIVITY_LIMIT)
+            if shot["ok"] and want_series:
+                shot["entries"] = self._read_entries()
         except Exception as exc:  # noqa: BLE001 - whatever happens, the window says so and tries again
             log.exception("A refresh failed")
             shot = {"ok": False, "reason": f"The window could not read Meowth's answer ({type(exc).__name__})."}
         shot["expiry"] = model.sign_in_expiry(self.home)
         return shot
+
+    def _read_entries(self) -> list | None:
+        try:
+            return self.api.get("/api/entries").get("entries")
+        except (classic.ApiError, AttributeError):  # an older Meowth does not know the question: everything else still works
+            return None
 
     def refresh(self) -> None:
         self.wake.set()
@@ -251,6 +261,7 @@ class Desk(QMainWindow):
             self.last_good = shot
             if "equity" in shot:
                 self.series = (shot.get("equity") or [], shot.get("benchmark") or [])
+                self.entries = shot.get("entries")
             self.starting = 0.0
         elif self.last_good is not None:  # keep the last figures on the screen, clearly marked as old
             shot = {**shot, "state": self.last_good["state"], "activity": self.last_good.get("activity") or [],
@@ -548,7 +559,7 @@ def main(home: Path, page: str | None = None) -> int:
             pass
     app = make_app()
     desk = Desk(Path(home))
-    if page in model.PAGES:
+    if page in model.PAGES or page in model.MOVED:
         desk.show_page(page)
     desk.show()
     return app.exec()

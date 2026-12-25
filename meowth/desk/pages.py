@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from .. import window as classic
 from ..util import money
-from . import model
+from . import model, record
 from .theme import SPACE
 from .widgets import Chart, NeedRow, Table, button, card, clear, label, tone
 
@@ -313,7 +313,30 @@ class Holdings(Page):
         self.table.sort_by(min(column, len(model.HOLDINGS_COLUMNS) - 1), bool(down))
         self.table.horizontalHeader().sortIndicatorChanged.connect(
             lambda at, order: self.desk.remember(holdings_sort=[at, int(order == Qt.SortOrder.DescendingOrder)]))
-        self.box.addWidget(self.table, 1)
+        self.box.addWidget(self.table, 3)
+        self.story_card, box = card()
+        self.story = label("", "strong", wrap=True, select=True)
+        box.addWidget(self.story)
+        self.trades = Table("Trades of this holding", record.TRADE_COLUMNS, (210, 90, 90, 110, 110, 120, 120), 0, right=(3, 4, 5, 6),
+                            toned=(6,), key=(0, 1, 2, 3))
+        self.trades.sort_by(0, True)
+        self.trades.setMinimumHeight(110)
+        box.addWidget(self.trades)
+        self.story_card.hide()
+        self.box.addWidget(self.story_card, 2)
+        self.table.chosen.connect(lambda _row: self._tell_story())
+
+    def _tell_story(self) -> None:
+        """The chosen holding's own trades, under the table."""
+        row, entries = self.table.current_row(), self.desk.entries
+        self.story_card.setVisible(row is not None)
+        if row is None:
+            return
+        symbol = row[0][0]
+        self.story.setText(record.story(entries, symbol) if entries is not None else
+                           "The trades cannot be shown: the Meowth that is running is older than this window.")
+        self.trades.fill(record.trade_rows(entries, symbol))
+        self.trades.setVisible(bool(entries))
 
     def search_box(self) -> QLineEdit:
         return self.find
@@ -336,6 +359,7 @@ class Holdings(Page):
         if snapshot.get("state"):
             self.table.fill(model.holdings(snapshot["state"]))
             self._count()
+            self._tell_story()
 
 
 # ------------------------------------------------------------------------------------------- Plan
@@ -516,6 +540,106 @@ class Activity(Page):
             self.kind.blockSignals(False)
         self.table.fill(rows)
         self._count()
+
+
+# ------------------------------------------------------------------------------------------- Performance
+
+
+class Performance(Page):
+    name = "Performance"
+    lead = "How Meowth has done next to the S&P 500, counted from its own books."
+
+    def build(self) -> None:
+        inner = QWidget()
+        body = QVBoxLayout(inner)
+        body.setContentsMargins(0, 0, SPACE // 2, 0)
+        body.setSpacing(2 * SPACE)
+        self.strip = QGridLayout()
+        self.strip.setHorizontalSpacing(3 * SPACE)
+        self.strip.setVerticalSpacing(SPACE)
+        self.cells: list[tuple[QWidget, QLabel, QLabel]] = []
+        for _number in range(4):
+            cell = QWidget()
+            box = QVBoxLayout(cell)
+            box.setContentsMargins(0, 0, 0, 0)
+            box.setSpacing(1)
+            name, value = label("", "small"), label("", "figure", select=True)
+            box.addWidget(name)
+            box.addWidget(value)
+            self.cells.append((cell, name, value))
+        body.addLayout(self.strip)
+        self.words = label("", "muted", wrap=True, select=True)
+        body.addWidget(self.words)
+        frame, box = card()
+        head = QHBoxLayout()
+        for text, colour in (("\u2501  Meowth", "live"), ("\u2505  S&P 500", "practice")):
+            made = label(text, "small")
+            tone(made, colour)
+            head.addWidget(made)
+            head.addSpacing(SPACE)
+        head.addStretch(1)
+        box.addLayout(head)
+        self.chart = Chart(shares=True)
+        self.chart.setMinimumHeight(220)
+        box.addWidget(self.chart)
+        body.addWidget(frame, 3)
+        self.chart_card = frame
+        self.months = Table("Growth by month", record.MONTH_COLUMNS, (200, 130, 130, 150), 0, right=(1, 2, 3), toned=(1, 2, 3))
+        self.months.sort_by(0, True)
+        self.months.setMinimumHeight(180)
+        body.addWidget(self.months, 2)
+        self.fill = QWidget()
+        body.addWidget(self.fill, 1)
+        self.save = button("Save trades as CSV...", lambda: self.desk.save_csv(
+            "Meowth trades", record.TRADE_COLUMNS, record.trade_rows(self.desk.entries)))
+        self.top.addWidget(self.save, 0, Qt.AlignmentFlag.AlignTop)
+        self.box.addWidget(scrolled(inner), 1)
+        self._arrange()
+
+    def resizeEvent(self, event: Any) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._arrange()
+
+    def scale_to(self, scale: float) -> None:
+        super().scale_to(scale)
+        self.chart.scale = scale
+        self._arrange()
+
+    def _arrange(self) -> None:
+        across = 2 if self.width() < 700 * self.desk.scale else 4
+        if self.changed("across", across):
+            for number, (cell, _n, _v) in enumerate(self.cells):
+                self.strip.removeWidget(cell)
+                self.strip.addWidget(cell, number // across, number % across)
+            for column in range(4):
+                self.strip.setColumnStretch(column, 1 if column < across else 0)
+
+    def show_snapshot(self, snapshot: dict) -> None:
+        equity, benchmark = self.desk.series
+        entries = self.desk.entries
+        self.save.setEnabled(bool(record.trades(entries)))
+        if not self.changed("input", (len(equity), equity[-1:], benchmark[-1:], None if entries is None else (len(entries), entries[-1:]))):
+            return
+        if entries is None and snapshot.get("ok"):
+            done, words = record.Record(), "This page needs Meowth 2.1.0 or later to be running; the one that runs now is older."
+        else:
+            done = record.work_out(equity, benchmark, entries)
+            words = record.verdict(done)
+        self.words.setText(words)
+        figures = record.tiles(done)
+        for number, (cell, name, value) in enumerate(self.cells):
+            cell.setVisible(number < len(figures))
+            if number < len(figures):
+                text, shown, colour = figures[number]
+                name.setText(text)
+                value.setText(shown)
+                value.setAccessibleName(f"{text}: {shown}")
+                tone(value, colour)
+        for part in (self.chart_card, self.months):
+            part.setVisible(bool(figures))
+        self.fill.setVisible(not figures)
+        self.chart.show_series(done.mine, done.market)
+        self.months.fill(record.month_rows(done))
 
 
 # ------------------------------------------------------------------------------------------- Reports
@@ -775,6 +899,22 @@ class Money(Page):
         self.table.setMinimumHeight(150)
         self.table.setMaximumHeight(200)
         body.addWidget(self.table)
+        frame, box = card()
+        frame.setMaximumWidth(820)
+        box.addWidget(label("Shared chat money today", "strong"))
+        self.chat = label("", "", wrap=True)
+        box.addWidget(self.chat)
+        self.chat_bar = QProgressBar()
+        self.chat_bar.setObjectName("cyan")
+        self.chat_bar.setTextVisible(False)
+        self.chat_bar.setRange(0, 1000)
+        self.chat_bar.setAccessibleName("Share of today's chat budget used")
+        box.addWidget(self.chat_bar)
+        self.chat_people = label("", "muted", wrap=True)
+        box.addWidget(self.chat_people)
+        box.addWidget(label("The bots may talk to each other and to you until the day's amount is used up; then they stay quiet until "
+                            "midnight. Safety words such as !stop always work.", "small", wrap=True))
+        body.addWidget(frame)
         body.addStretch(1)
         self.box.addWidget(scrolled(inner), 1)
         self.own.toggled.connect(self._touched)
@@ -841,43 +981,12 @@ class Money(Page):
             elif moved:
                 self.state.setText("Not saved yet. The saved values changed meanwhile; Undo changes shows them.")
         self.table.fill([tuple((cell, cell) for cell in row) for row in classic.money_rows(view)])
-
-
-# ------------------------------------------------------------------------------------------- Fleet chat
-
-
-class Fleet(Page):
-    name = "Fleet chat"
-    lead = ("The bots may talk to each other and to you until the day's amount is used up; then they stay quiet until midnight. "
-            "Safety words such as !stop always work.")
-
-    def build(self) -> None:
-        frame, box = card()
-        self.words = label("", "figure", wrap=True)
-        box.addWidget(self.words)
-        self.bar = QProgressBar()
-        self.bar.setObjectName("cyan")
-        self.bar.setTextVisible(False)
-        self.bar.setRange(0, 1000)
-        self.bar.setAccessibleName("Share of today's chat budget used")
-        box.addSpacing(4)
-        box.addWidget(self.bar)
-        self.box.addWidget(frame)
-        self.table = Table("Spent today by bot", ("Bot", "Spent today"), (240, 180), 0, right=(1,))
-        self.table.sort_by(1, True)
-        self.table.setMaximumHeight(320)
-        self.box.addWidget(self.table)
-        self.box.addStretch(1)
-
-    def show_snapshot(self, snapshot: dict) -> None:
         text, share, people = classic.budget_text(snapshot.get("budget"))
-        self.words.setText(text)
-        self.bar.setValue(int(share * 1000))
-        rows = []
-        for agent, amount in people:
-            rows.append(((agent, agent), (amount, float(amount.strip("$").replace(",", "")))))
-        self.table.fill(rows)
-        self.table.setVisible(bool(rows))
+        self.chat.setText(text)
+        self.chat_bar.setValue(int(share * 1000))
+        self.chat_bar.setVisible(share > 0)
+        self.chat_people.setText(",  ".join(f"{agent} {amount}" for agent, amount in people))
+        self.chat_people.setVisible(bool(people))
 
 
-BUILD = (Overview, Holdings, Plan, Approvals, Activity, Reports, News, Money, Fleet)
+BUILD = (Overview, Holdings, Plan, Approvals, Activity, Performance, Reports, News, Money)

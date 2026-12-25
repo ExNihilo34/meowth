@@ -6,9 +6,10 @@ from datetime import date
 from typing import Any, Callable
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPointF, QRectF, QSortFilterProxyModel, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QFontMetricsF, QGuiApplication, QKeySequence, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QAction, QColor, QFontMetricsF, QGuiApplication, QKeySequence, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSizePolicy, QTableView, QVBoxLayout, QWidget,
+    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSizePolicy, QStyledItemDelegate, QTableView, QVBoxLayout,
+    QWidget,
 )
 
 from ..util import money
@@ -183,6 +184,16 @@ class Filter(QSortFilterProxyModel):
             return str(a) < str(b)
 
 
+class KeepColour(QStyledItemDelegate):
+    """A gain stays cyan and a loss stays red in the chosen row too."""
+
+    def initStyleOption(self, option: Any, index: QModelIndex) -> None:  # noqa: N802
+        super().initStyleOption(option, index)
+        colour = index.data(Qt.ItemDataRole.ForegroundRole)
+        if colour is not None:
+            option.palette.setBrush(QPalette.ColorRole.HighlightedText, colour)
+
+
 class Table(QTableView):
     """A sortable list that keeps the chosen row, the scroll position and the order through every refresh."""
 
@@ -196,6 +207,7 @@ class Table(QTableView):
         self.filter = Filter()
         self.filter.setSourceModel(self.source)
         self.setModel(self.filter)
+        self.setItemDelegate(KeepColour(self))
         self.setAccessibleName(name)
         self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -289,17 +301,21 @@ class Table(QTableView):
 class Chart(QWidget):
     """Account value against the same deposits in the S&P 500. Point at it, or use the arrow keys, for one day."""
 
-    def __init__(self) -> None:
+    def __init__(self, shares: bool = False) -> None:
         super().__init__()
         self.mine: list[tuple[date, float]] = []
         self.theirs: list[tuple[date, float]] = []
         self.at: int | None = None
         self.scale = 1.0
+        self.shares = shares  # True: growth in percent instead of dollars
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumHeight(170)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setAccessibleName("Account value over time")
+        self.setAccessibleName("Growth in percent over time" if shares else "Account value over time")
+
+    def words(self, value: float) -> str:
+        return f"{value:+.1%}" if self.shares else money(value)
 
     def show_series(self, mine: list[tuple[date, float]], theirs: list[tuple[date, float]]) -> None:
         if (mine, theirs) == (self.mine, self.theirs):
@@ -313,7 +329,7 @@ class Chart(QWidget):
             self.setAccessibleDescription("No chart yet: two days of history are needed.")
             return
         (first, start), (last, end) = self.mine[0], self.mine[-1]
-        self.setAccessibleDescription(f"From {money(start)} on {model.day_words(first)} to {money(end)} on {model.day_words(last)}. "
+        self.setAccessibleDescription(f"From {self.words(start)} on {model.day_words(first)} to {self.words(end)} on {model.day_words(last)}. "
                                       "Use the left and right arrow keys to read single days.")
 
     def _frame(self) -> QRectF:
@@ -351,7 +367,7 @@ class Chart(QWidget):
             painter.drawLine(QPointF(frame.left(), y), QPointF(frame.right(), y))
             painter.setPen(QColor(INK["muted"]))
             painter.drawText(QRectF(0, y - metrics.height() / 2, frame.left() - 8, metrics.height()),
-                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f"${tick:,.{decimals}f}")
+                             Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, self._mark(tick, decimals))
         self._days(painter, frame, metrics, x_of)
         for series, colour, width in ((self.theirs, INK["cyan"], 1.5), (self.mine, INK["accent"], 2.4)):
             if len(series) < 2:
@@ -366,6 +382,11 @@ class Chart(QWidget):
             painter.drawPath(path)
         if self.at is not None and self.at < len(self.mine):
             self._reading(painter, frame, metrics, x_of, y_of)
+
+    def _mark(self, tick: float, decimals: int) -> str:
+        if self.shares:
+            return "0%" if abs(tick) < 1e-9 else f"{tick * 100:+.4g}%"
+        return f"${tick:,.{decimals}f}"
 
     def _days(self, painter: QPainter, frame: QRectF, metrics: QFontMetricsF, x_of: Callable[[date], float]) -> None:
         room = max(2, min(7, int(frame.width() // (metrics.horizontalAdvance("Sep 30") + 60))))
@@ -385,10 +406,10 @@ class Chart(QWidget):
         x = x_of(day)
         painter.setPen(QPen(QColor(INK["control"]), 1))
         painter.drawLine(QPointF(x, frame.top()), QPointF(x, frame.bottom()))
-        lines = [(f"{day:%a} {model.day_words(day, True)}", INK["muted"]), (f"Meowth {money(value)}", INK["accent"])]
+        lines = [(f"{day:%a} {model.day_words(day, True)}", INK["muted"]), (f"Meowth {self.words(value)}", INK["accent"])]
         other = dict(self.theirs).get(day)
         if other is not None:
-            lines.append((f"S&P 500 {money(other)}", INK["cyan"]))
+            lines.append((f"S&P 500 {self.words(other)}", INK["cyan"]))
         painter.setPen(QPen(QColor(INK["bg"]), 2))
         for series_value, colour in ((other, INK["cyan"]), (value, INK["accent"])):
             if series_value is not None:
@@ -410,7 +431,7 @@ class Chart(QWidget):
             self.at = index
             if index is not None:
                 day, value = self.mine[index]
-                self.setAccessibleDescription(f"{model.day_words(day)}: {money(value)}")
+                self.setAccessibleDescription(f"{model.day_words(day)}: {self.words(value)}")
             self.update()
 
     def mouseMoveEvent(self, event: Any) -> None:  # noqa: N802

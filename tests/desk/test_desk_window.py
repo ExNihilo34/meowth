@@ -272,3 +272,43 @@ def test_the_window_has_no_way_to_sell_or_to_change_a_setting():
     text = "\n".join(p.read_text(encoding="utf-8") for p in Path(desk_app.__file__).parent.glob("*.py"))
     for banned in ("/api/liquidate", "config.toml", "LIVE_OK", "/api/settings", "\"rebalance\", None", "QtWebEngine"):
         assert banned not in text
+
+
+def test_performance_page_and_the_story_of_a_holding(opened):
+    desk, _ = opened()
+    desk.show_page("Performance")
+    page = desk.pages["Performance"]
+    shown = words(page)
+    assert "S&P 500" in shown and "far too short" in shown and page.months.filter.rowCount() >= 2 and page.save.isEnabled()
+    desk.show_page("Holdings")
+    page = desk.pages["Holdings"]
+    assert not page.story_card.isVisible()
+    page.table.selectRow(0)
+    symbol = page.table.current_row()[0][0]
+    assert page.story_card.isVisible() and page.story.text().startswith(f"{symbol}: held since")
+    assert {r[2][0] for r in page.trades.shown_rows()} == {symbol}
+
+
+def test_an_older_meowth_without_the_books_question_still_works(opened, monkeypatch):
+    desk, demo = opened()
+    real = desk.api.get
+
+    def old(path):
+        if path.startswith("/api/entries"):
+            raise classic.ApiError("not found", 404)
+        return real(path)
+
+    monkeypatch.setattr(desk.api, "get", old)
+    desk.render_snapshot(desk.read())
+    assert desk.snapshot["ok"]
+    desk.show_page("Performance")
+    assert "needs Meowth 2.1.0" in words(desk.pages["Performance"])
+    desk.show_page("Holdings")
+    desk.pages["Holdings"].table.selectRow(0)
+    assert "older than this window" in desk.pages["Holdings"].story.text()
+
+
+def test_a_page_of_the_old_window_leads_to_its_new_place(opened):
+    desk, _ = opened()
+    desk.show_page("Fleet chat")
+    assert desk.page == "Money" and "Shared chat money today" in words(desk.pages["Money"])

@@ -709,6 +709,23 @@ class Ledger:
             rows = self._conn.execute(f"SELECT ts, {column} FROM snapshots ORDER BY day").fetchall()
         return [[row[0], from_micro(row[1])] for row in rows]
 
+    def entries(self, limit: int = 5000) -> list[dict]:
+        """2.1.0: the newest `limit` real entries, oldest first. Read only: fills, deposits, withdrawals, dividends, reversals."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
+            raise ValueError("limit must be a whole number, zero or more")
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM entries WHERE dry_run = 0 ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [
+            {
+                "ts": row["ts"], "kind": row["kind"], "id": row["external_id"], "symbol": row["symbol"], "side": row["side"],
+                "quantity": None if row["quantity"] is None else float(row["quantity"]),
+                "price": None if row["price_micro"] is None else from_micro(row["price_micro"]),
+                "amount_usd": from_micro(row["amount_micro"]), "fee_usd": from_micro(row["fee_micro"]),
+                "realized_usd": from_micro(row["realized_micro"]),
+            }
+            for row in reversed(rows)
+        ]
+
     # ------------------------------------------------------------------ broker order events
 
     def record_order_event(self, ref_id: str, status: str, data: dict | None = None, ts: str | None = None) -> None:

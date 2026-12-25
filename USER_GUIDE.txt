@@ -463,17 +463,20 @@ says whether everything is all right or what needs you:
               you, the hands-free meter, and a chart of Meowth against the
               same money in the whole market.
   Holdings    Each fund Meowth holds, its price, value and gain. Click a
-              column to sort; type to find one; save it for Excel.
+              column to sort; type to find one; save it for Excel. Choose a
+              row to see its own trades.
   Plan        What a rebalance would do right now and why. It only asks;
               nothing is ever sent from there.
   Approvals   Every order that waits for your yes, with Approve and Deny.
               A real-money order asks "are you sure" first.
   Activity    The log of what Meowth did, newest first. Search it, show
               one kind only, click a line to read all of it.
+  Performance Growth next to the S&P 500 with deposits left out, the worst
+              fall, growth by month, and all trades for Excel.
   Reports     Money in, money out and income for the days you choose.
   News        Headlines that may matter, and the Event guard.
-  Money       How much of its account each bot may use.
-  Fleet chat  How much of today's shared chat money the bots have used.
+  Money       How much of its account each bot may use, and how much of
+              today's shared chat money the bots have used.
 
 Keys: Ctrl+1 to Ctrl+9 for the pages, Ctrl+F to search, F5 to refresh,
 Ctrl+ and Ctrl- for larger or smaller text, F1 for help.

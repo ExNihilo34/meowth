@@ -2,6 +2,12 @@
 
 Latest checkpoint first.
 
+## 2.1.0 (run 2): performance and trade history
+
+- Done: Performance page, trade history of each holding, chat budget moved to Money, chart dates in local time.
+- Tested: hand-worked sums for growth, deposits and falls; the real books; an older Meowth behind a newer window.
+- Rehearsed for 2.0.0 on a made-up home: cancel, install, install again, roll back, and a damaged package (refused).
+
 ## 2.0.0 (run 1): a new desktop window
 
 - Done: native Qt window in `meowth/desk/` with nine pages; classic window kept as the fallback; install, rollback and

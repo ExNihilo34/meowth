@@ -41,7 +41,7 @@ Meowth uses two folders side by side:
 
 ```
 C:\AI Agent\Meowth\           <- the HOME folder: your settings and data
-    CURRENT                      one line: the name of the code folder, e.g. Meowth_v2.0.0
+    CURRENT                      one line: the name of the code folder, e.g. Meowth_v2.1.0
     config.toml  .env            your settings (Meowth reads them, never changes them)
     start_meowth.bat  restart_meowth.bat  open_dashboard.bat
     data\  logs\  backups\  proposals\  health.json
@@ -85,7 +85,7 @@ Then, in the home folder:
   open and says which file to fix; details are in `logs\meowth.log`.
 - `open_dashboard.bat` opens the dashboard in your browser.
 - `open_window.bat` opens Meowth's desktop window. From 2.0.0 this is a new native window (Qt, no browser inside):
-  Overview, Holdings, Plan, Approvals, Activity, Reports, News, Money and Fleet chat. It talks to the running Meowth
+  Overview, Holdings, Plan, Approvals, Activity, Performance, Reports, News and Money. It talks to the running Meowth
   only; closing it changes nothing. It cannot sell a holding or change a trading setting. Problems of the window are
   written to `logs\window.log`. Without the package PySide6 the classic window opens instead; to choose that one
   yourself: `python -m meowth window --classic --home <home folder>`.
