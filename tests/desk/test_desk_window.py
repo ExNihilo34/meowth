@@ -8,7 +8,7 @@ from datetime import date
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QScrollArea, QTableView
 
 from meowth import window as classic
 from meowth.desk import app as desk_app
@@ -408,3 +408,27 @@ def test_entries_that_fail_once_keep_the_last_ones(opened):
     desk.api._transport = lambda method, url, *rest: (500, b"{}") if "entries" in url else whole(method, url, *rest)
     desk.render_snapshot(desk.read())
     assert desk.entries == before
+
+
+@pytest.mark.parametrize("width,height,percent", [(760, 520, 100), (1366, 768, 150), (1180, 760, 100), (3440, 1440, 100)])
+def test_nothing_is_cut_off_at_the_side_and_wide_rows_stay_readable(opened, width, height, percent):
+    desk, _demo = opened()
+    desk._text_size(percent, keep=False)
+    desk.resize(width, height)
+    for name, page in desk.pages.items():
+        desk.show_page(name)
+        QApplication.processEvents()
+        for area in page.findChildren(QScrollArea):
+            if area.isVisible() and type(area) is QScrollArea:
+                assert area.widget().width() <= area.viewport().width(), (name, area.widget().width(), area.viewport().width())
+        for table in page.findChildren(QTableView):
+            assert name == "Overview" or not table.isVisible() or table.width() <= 1700 * desk.scale, name
+
+
+def test_the_time_of_an_older_entry_fits_its_column(opened):
+    desk, _demo = opened()
+    desk.show_page("Activity")
+    QApplication.processEvents()
+    table = desk.pages["Activity"].table
+    longest = "Wed Dec 30, 12:58 PM"
+    assert table.fontMetrics().horizontalAdvance(longest) + 24 <= table.columnWidth(0)

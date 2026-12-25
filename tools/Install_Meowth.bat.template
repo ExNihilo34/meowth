@@ -263,13 +263,13 @@ if not errorlevel 1 goto putbackdone
 set /a TRIES+=1
 if %TRIES% LSS 60 goto putbackreport
 echo [%date% %time%] install finished: FAILED, CURRENT names %OLD%, but it does not report >> "%LOG%"
-echo The update was NOT installed, and Meowth %OLD% did NOT start again: Meowth is off.
+echo The update was NOT installed, and Meowth %OLDVER% did NOT start again: Meowth is off.
 echo NEXT: run start_meowth.bat in %HOME_DIR% and tell Claude what its window says.
 goto end
 
 :putbackdone
 echo [%date% %time%] install finished: FAILED, %OLD% was put back and runs >> "%LOG%"
-echo The update was NOT installed. Meowth %OLD% is running again. The details are in %LOG%. Tell Claude.
+echo The update was NOT installed. Meowth %OLDVER% is running again. The details are in %LOG%. Tell Claude.
 goto end
 
 :putbackstuck

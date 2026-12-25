@@ -18,9 +18,13 @@ from .theme import SPACE
 from .widgets import Chart, NeedRow, Table, button, card, clear, label, tone
 
 
+WIDEST = 1700  # on a very wide window a row stays short enough to read across
+
+
 class Page(QWidget):
     name = ""
     lead = ""
+    fills = False  # True: the page has its own layout for a very wide window
 
     def __init__(self, desk: Any) -> None:
         super().__init__()
@@ -47,7 +51,16 @@ class Page(QWidget):
 
     def show_snapshot(self, snapshot: dict) -> None: ...
 
+    def resizeEvent(self, event: Any) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._keep_readable()
+
+    def _keep_readable(self) -> None:
+        spare = 0 if self.fills else self.width() - int(WIDEST * self.desk.scale)
+        self.box.setContentsMargins(3 * SPACE, 2 * SPACE + 4, max(3 * SPACE, spare), 2 * SPACE)
+
     def scale_to(self, scale: float) -> None:
+        self._keep_readable()
         for table in self.findChildren(Table):
             table.scale_to(scale)
 
@@ -80,6 +93,7 @@ def scrolled(inner: QWidget) -> QScrollArea:
 
 class Overview(Page):
     name = "Overview"
+    fills = True
 
     def build(self) -> None:
         self.title.setWordWrap(True)
@@ -537,7 +551,7 @@ class Activity(Page):
         self.save = button("Save as CSV...", lambda: self.desk.save_csv("Meowth activity", model.ACTIVITY_COLUMNS, self.table.shown_rows(), False))
         for made in (self.find, self.kind, self.save):
             self.top.addWidget(made, 0, Qt.AlignmentFlag.AlignTop)
-        self.table = Table("Activity", model.ACTIVITY_COLUMNS, (130, 120, 400), 2, key=(0, 1, 2))
+        self.table = Table("Activity", model.ACTIVITY_COLUMNS, (172, 110, 400), 2, key=(0, 1, 2))
         self.table.sort_by(0, True)
         self.box.addWidget(self.table, 1)
         frame, box = card()
@@ -879,7 +893,7 @@ class News(Page):
             self.cards[key] = label("", "muted", wrap=True, select=True)
             box.addWidget(self.cards[key])
             if key == "guard":
-                box.addWidget(label(classic.GUARD_RESEARCH, "small", wrap=True))
+                box.addWidget(label(classic.GUARD_RESEARCH.replace("_", "_\u200b"), "small", wrap=True))
                 self.guard = button("Switch the Event guard on...", self.desk.toggle_guard)
                 box.addSpacing(4)
                 box.addWidget(self.guard, 0, Qt.AlignmentFlag.AlignLeft)
@@ -895,7 +909,7 @@ class News(Page):
         self._arrange()
 
     def _arrange(self) -> None:
-        self.side.setFixedWidth(int((330 if self.width() > 760 * self.desk.scale else 240) * self.desk.scale))
+        self.side.setFixedWidth(int((330 if self.width() > 760 * self.desk.scale else 256) * self.desk.scale))
 
     def resizeEvent(self, event: Any) -> None:  # noqa: N802
         super().resizeEvent(event)

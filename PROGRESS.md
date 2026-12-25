@@ -2,6 +2,12 @@
 
 Latest checkpoint first.
 
+## 2.6.0 (run 7): every page readable at every size
+
+- Done: nothing cut off on News and Activity; rows stay short enough to read on a very wide window; clearer install words.
+- Tested: every page at 760 x 520, 1180 x 760, 1366 x 768 with 150% text and 3440 x 1440, by a test and by eye;
+  install, rollback, a version that cannot start, a damaged file and a damaged package in a made-up home.
+
 ## 2.5.0 (run 6): fixes from an independent review
 
 - Done: 2 serious and 10 smaller faults in the window and the install files; see docs/CHANGES_2.5.0.md.
