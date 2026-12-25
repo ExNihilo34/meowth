@@ -798,7 +798,7 @@ class Reports(Page):
         self.monthly = False
         row = QHBoxLayout()
         self.views = QButtonGroup(self)
-        for text, monthly in (("Any days", False), ("Monthly statement", True)):
+        for text, monthly in (("Any days", False), ("Statements", True)):
             made = button(text, lambda chosen=monthly: self.view(chosen), "range")
             made.setCheckable(True)
             made.setChecked(not monthly)
@@ -851,7 +851,7 @@ class Reports(Page):
         inner.setSpacing(SPACE + 4)
         row = QHBoxLayout()
         self.month = QComboBox()
-        self.month.setAccessibleName("Month")
+        self.month.setAccessibleName("Month or year")
         self.month.setMinimumWidth(170)
         self.month.currentIndexChanged.connect(lambda _n: self._write())
         self.save = button("Save as PDF...", self._save, "primary")
@@ -877,7 +877,7 @@ class Reports(Page):
     def view(self, monthly: bool) -> None:
         self.monthly = monthly
         self.views.buttons()[int(monthly)].setChecked(True)
-        self.say_lead("One month on one page, to read or to keep." if monthly else self.lead)
+        self.say_lead("One month or one year on one page, to read or to keep." if monthly else self.lead)
         self.days.setVisible(not monthly)
         self.problem.hide()
         self.result.hide()
@@ -969,11 +969,11 @@ class Reports(Page):
         if not self.monthly or not self.changed("statement", (len(equity), equity[-1:], benchmark[-1:], state.get("mode"), self.desk.no_books,
                                                               None if entries is None else (len(entries), entries[-1:]))):
             return
-        chosen, names = self.month.currentData(), statement.months(equity)
+        chosen, names = self.month.currentData(), statement.periods(equity)
         self.month.blockSignals(True)
         self.month.clear()
         for name in names:
-            self.month.addItem(statement.name_of(name), name)
+            self.month.addItem(statement.name_of(name)[:1].upper() + statement.name_of(name)[1:], name)
         self.month.setCurrentIndex(max(0, self.month.findData(chosen)))
         self.month.blockSignals(False)
         self._write()

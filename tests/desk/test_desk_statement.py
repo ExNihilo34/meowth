@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 
 from meowth.desk import app as desk_app
-from meowth.desk import statement
+from meowth.desk import record, statement
 
 
 def at(month: int, day: int, hour: int = 21) -> str:
@@ -53,7 +53,7 @@ def test_the_window_shows_it_and_saves_a_pdf(opened, tmp_path):
     page = desk.pages["Reports"]
     page.view(True)
     names = statement.months(desk.series[0])
-    assert page.month.count() == len(names) and page.paper.isVisible() and not page.result.isVisible()
+    assert page.month.count() == len(statement.periods(desk.series[0])) > len(names) and page.paper.isVisible() and not page.result.isVisible()
     assert statement.name_of(names[0]) in page.sheet.toPlainText()
     page.month.setCurrentIndex(1)
     assert statement.name_of(names[1]) in page.sheet.toPlainText()
@@ -65,7 +65,7 @@ def test_the_window_shows_it_and_saves_a_pdf(opened, tmp_path):
     assert not desk.save_pdf("x", "t", "h", str(tmp_path / "no" / "s.pdf"))
     demo.vanish()
     desk.render_snapshot(desk.read())
-    assert page.month.count() == len(names) and page.save.isEnabled()  # still there while Meowth is off
+    assert page.month.count() > len(names) and page.save.isEnabled()  # still there while Meowth is off
     page.view(False)
     assert not page.paper.isVisible()
 
@@ -83,3 +83,24 @@ def test_a_month_the_books_no_longer_reach_gets_no_made_up_figures():
     made = statement.make("2025-01", equity, equity, fills, "live", date(2025, 8, 1))
     assert not made.money and not made.trades and "no longer reach back" in made.lead
     assert statement.make("2025-06", equity, equity, fills, "live", date(2025, 8, 1)).money
+
+
+def test_a_year_adds_up_and_agrees_with_its_months():
+    market = [[when, 100.0 + n] for n, (when, _v) in enumerate(EQUITY)]
+    late = [*EQUITY, ["2027-01-04T21:00:00+00:00", 1300.0]]
+    made = statement.make("2026", late, [*market, [late[-1][0], 107.0]], ENTRIES, "live", date(2027, 1, 5))
+    money = dict(made.money)
+    assert made.title == "Meowth, 2026" and money["Value on Mar 30, 2026"] == "$1,000.00" and money["Value on May 1, 2026"] == "$1,250.00"
+    assert money["Gain or loss on investments"] == "+$100.00"  # 1000 + 200 - 50 + 100
+    assert [row[0] for row in made.by_month] == ["March 2026", "April 2026", "May 2026"] and len(made.trades) == 3
+    grown = 1.0
+    for name, mine, _market in record.work_out(late, [], ENTRIES).months:
+        grown *= 1 + mine if name.startswith("2026") else 1
+    assert made.lead.startswith(f"Meowth: {record.percent(grown - 1)}.") and "One year is still too short" in made.lead
+    page = statement.as_html(made)
+    assert "Month by month" in page and "Month by month" not in statement.as_html(statement.make("2026-04", EQUITY, [], ENTRIES))
+    after = dict(statement.make("2027", late, [], ENTRIES, "live", date(2027, 1, 5)).money)
+    assert after["Value on May 1, 2026"] == "$1,250.00" and after["Gain or loss on investments"] == "+$50.00"  # starts where the year before ended
+    assert statement.periods(late) == ["2027-01", "2026-05", "2026-04", "2026-03", "2027", "2026"]
+    assert statement.make("2026", EQUITY, [], ENTRIES, "live", date(2026, 5, 2)).title == "Meowth, 2026 so far"
+    assert "No trades in this year" in statement.as_html(statement.make("2027", late, [], ENTRIES))

@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.12.0 (run 13): the yearly statement
+
+- Done: Reports > Statements offers months and whole years (`statement.periods`, `make("2026", ...)`).
+- Tested: a year agrees with its months and joins the year before; books that no longer reach back.
+
 ## 2.11.0 (run 12): since you last looked
 
 - Done: a card on Overview, `meowth/desk/visit.py`; the note is kept in `data/window.json`.
