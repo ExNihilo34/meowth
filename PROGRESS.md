@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.9.0 (run 10): the report for Claude
+
+- Done: More > Report for Claude; private parts are taken out in `meowth/desk/case.py` (`clean`).
+- Tested: 17 kinds of private text, useful text that must stay, no secret file is opened, copied only on request.
+
 ## 2.8.0 (run 9): a busy file is not an empty file
 
 - Done: the saved sign-in, the adopted symbols and all small status files survive a read Windows refuses for a moment.

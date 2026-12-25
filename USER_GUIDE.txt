@@ -347,7 +347,8 @@ What is NOT proven yet:
   - Meowth does not react to messages at all: Message Content Intent is
     probably off for Meowth's bot (section 11, step 4). doctor and
     logs\meowth.log say so.
-  - Anything else: tell Claude what the window or the dashboard says.
+  - Anything else: in the window choose More > Report for Claude, press Copy
+    and paste it into your chat. Keys, account numbers and amounts are taken out.
 
 To change the strategy or add features, ask Claude in a chat, or put the
 change through Claudia's pipeline: Meowth has been registered with Claudia

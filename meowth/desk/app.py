@@ -24,14 +24,14 @@ from urllib.parse import quote
 from PySide6.QtCore import QBuffer, QByteArray, QMarginsF, QObject, QPoint, Qt, Signal
 from PySide6.QtGui import QKeySequence, QPageLayout, QPageSize, QPdfWriter, QShortcut, QTextDocument
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox,
+    QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from .. import __version__, newsdesk
 from .. import window as classic
-from . import model, pages, prefs, theme
-from .widgets import Notice, Pill, button, label
+from . import case, model, pages, prefs, theme
+from .widgets import SPACE, Notice, Pill, button, label
 
 log = logging.getLogger(__name__)
 
@@ -167,6 +167,7 @@ class Desk(QMainWindow):
         menu.addAction("Larger text\tCtrl++", lambda: self._step_text(1)).setEnabled(self.prefs["text_size"] < prefs.TEXT_SIZES[-1])
         menu.addAction("Smaller text\tCtrl+-", lambda: self._step_text(-1)).setEnabled(self.prefs["text_size"] > prefs.TEXT_SIZES[0])
         menu.addSeparator()
+        menu.addAction("Report for Claude...", self.make_report)
         menu.addAction("Keyboard shortcuts and help\tF1", self.show_help)
         menu.exec(self.more.mapToGlobal(QPoint(0, -menu.sizeHint().height())))
 
@@ -227,6 +228,42 @@ class Desk(QMainWindow):
                         "Halt everything: nothing at all is sent to the broker.\n\n"
                         "This window cannot sell a holding or change a trading setting. To sell, use the web dashboard (More).")
         box.exec()
+
+    def make_report(self) -> None:
+        """A page about the state of Meowth to paste into a chat with Claude. The owner sees it before it is copied."""
+        shot = dict(self.snapshot)
+        self._work("case", lambda: case.report(self.home, shot), self.show_report, changes=False)
+
+    def show_report(self, text: str) -> None:
+        box = QDialog(self)
+        box.setWindowTitle("Report for Claude")
+        box.resize(min(760, self.width() - 40), min(620, self.height() - 40))
+        column = QVBoxLayout(box)
+        column.setContentsMargins(2 * SPACE, 2 * SPACE, 2 * SPACE, 2 * SPACE)
+        column.setSpacing(2 * SPACE)
+        column.addWidget(label("If something is wrong, copy this and paste it into your chat with Claude. Keys, account numbers and "
+                               "amounts of money are taken out. Read it first; nothing is sent from here.", wrap=True))
+        sheet = QPlainTextEdit(text)
+        sheet.setReadOnly(True)
+        sheet.setAccessibleName("The report")
+        sheet.setTabChangesFocus(True)
+        column.addWidget(sheet, 1)
+        row = QHBoxLayout()
+
+        def copy() -> None:
+            QApplication.clipboard().setText(text)
+            box.accept()
+            self.tell("Copied. Paste it into your chat with Claude.")
+
+        row.addStretch(1)
+        row.addWidget(button("Close", box.reject))
+        take = button("Copy", copy, "primary")
+        take.setDefault(True)
+        row.addWidget(take)
+        column.addLayout(row)
+        take.setFocus()
+        self.report_box = box
+        box.open()
 
     # ------------------------------------------------------------------ refreshing
 

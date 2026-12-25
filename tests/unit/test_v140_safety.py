@@ -13,6 +13,7 @@ import pytest
 from meowth import __main__ as cli
 from meowth import heartbeat, runner, window
 from meowth.broker import review_verdict
+from meowth.util import read_text_with_retry
 from meowth.commands import CommandHandler
 from meowth.config import Config
 from meowth.dashboard import DashboardApp
@@ -344,14 +345,14 @@ def test_the_heartbeat_is_held_back_while_the_loop_hangs_and_resumes_after(tmp_p
         assert path.exists()
         state["alive"] = False
         time.sleep(0.3)
-        frozen = path.read_text(encoding="utf-8")
+        frozen = read_text_with_retry(path)
         time.sleep(0.4)
-        assert path.read_text(encoding="utf-8") == frozen and state["stale_calls"] == 1   # held back, told once
+        assert read_text_with_retry(path) == frozen and state["stale_calls"] == 1   # held back, told once
         state["alive"] = True
         deadline = time.time() + 5
-        while path.read_text(encoding="utf-8") == frozen and time.time() < deadline:
+        while read_text_with_retry(path) == frozen and time.time() < deadline:
             time.sleep(0.02)
-        assert path.read_text(encoding="utf-8") != frozen
+        assert read_text_with_retry(path) != frozen
     finally:
         stop.set()
 
