@@ -141,7 +141,7 @@ class Rows(QAbstractTableModel):
             side = Qt.AlignmentFlag.AlignRight if index.column() in self.right else Qt.AlignmentFlag.AlignLeft
             return int(side | Qt.AlignmentFlag.AlignVCenter)
         if role == Qt.ItemDataRole.ForegroundRole and index.column() in self.toned:
-            if isinstance(key, float) and abs(key) > 0.0004:
+            if isinstance(key, float) and abs(key) > 0.0004 and any(c.isdigit() for c in shown):  # "too new" is no loss
                 return QColor(INK["good"] if key > 0 else INK["bad"])
         return None
 

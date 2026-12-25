@@ -47,8 +47,9 @@ def build(out: Path, wheels: Path | None = None, commit: str = "HEAD") -> dict:
             info = zipfile.ZipInfo(f"{folder}/{name}", STAMP)
             info.compress_type = zipfile.ZIP_STORED if name.endswith(".whl") else zipfile.ZIP_DEFLATED
             made.writestr(info, files[name])
+    date = git("log", "-1", "--format=%cs", commit).decode().strip()
     for name in ("Install_Meowth.bat", "Rollback_Meowth.bat"):
-        text = files[f"tools/{name}.template"].decode("utf-8").replace("\r\n", "\n").replace("@VERSION@", version)
+        text = files[f"tools/{name}.template"].decode("utf-8").replace("\r\n", "\n").replace("@VERSION@", version).replace("@DATE@", date)
         (out / name).write_bytes(text.replace("\n", "\r\n").encode("ascii"))
     manifest = {"version": version, "commit": git("rev-parse", commit).decode().strip(), "package": target.name,
                 "package_sha256": file_sha256(target),

@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -69,12 +70,34 @@ def test_a_broken_or_foreign_list_fails_closed(tmp_path):
         assert words in tool.check(folder)[0]
 
 
-def test_reports_reads_the_heartbeat_and_never_guesses(tmp_path):
+def _running(home, version="2.0.0", pid=None, dashboard_pid=None, started_after=5.0):
+    pid = pid or os.getpid()
+    (home / "data").mkdir(exist_ok=True)
+    (home / "CURRENT").write_text("Meowth_v2.0.0\n", encoding="utf-8")
+    (home / "health.json").write_text(json.dumps({"version": version, "pid": pid}), encoding="utf-8")
+    started = datetime.fromtimestamp((home / "CURRENT").stat().st_mtime + started_after, timezone.utc).isoformat()
+    (home / "data" / "dashboard.json").write_text(json.dumps({"port": 1, "pid": dashboard_pid or pid, "started": started}), encoding="utf-8")
+
+
+def test_reports_is_true_only_for_a_version_that_finished_starting_and_lives(tmp_path):
     assert tool.reports(tmp_path, "2.0.0") is False
-    beat = tmp_path / "health.json"
-    for text, expected in (('{"version": "1.11.0"}', False), ('{"version": "2.0.0"}', True), ('{"version": "2.0.', False), ('["2.0.0"]', False)):
-        beat.write_text(text, encoding="utf-8")
-        assert tool.reports(tmp_path, "2.0.0") is expected
+    _running(tmp_path)
+    assert tool.reports(tmp_path, "2.0.0") is True and tool.reports(tmp_path, "1.11.0") is False
+    _running(tmp_path, started_after=-5.0)  # it was already running before the switch
+    assert tool.reports(tmp_path, "2.0.0") is False
+    _running(tmp_path, dashboard_pid=os.getpid() + 1)  # the heartbeat is another process's
+    assert tool.reports(tmp_path, "2.0.0") is False
+    gone = subprocess.Popen([sys.executable, "-c", ""])
+    gone.wait()
+    _running(tmp_path, pid=gone.pid)  # it died without tidying up
+    assert tool.reports(tmp_path, "2.0.0") is False
+    _running(tmp_path)
+    (tmp_path / "data" / "dashboard.json").unlink()  # the heartbeat began, but the start failed after it
+    assert tool.reports(tmp_path, "2.0.0") is False
+    for text in ('{"version": "2.0.', '["2.0.0"]', "{}"):
+        _running(tmp_path)
+        (tmp_path / "health.json").write_text(text, encoding="utf-8")
+        assert tool.reports(tmp_path, "2.0.0") is False
 
 
 def _sign_in(home, seconds, age_seconds=0.0):

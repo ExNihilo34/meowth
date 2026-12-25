@@ -109,9 +109,15 @@ def _price_needs(state: dict) -> list[Need]:
     return []
 
 
+NO_ANSWER = "Meowth is running but gave no figures"
+
+
 def needs(snapshot: dict, expiry: datetime | None = None, now: datetime | None = None) -> list[Need]:
     """Everything that wants the owner's eye, most urgent first."""
     now = now or datetime.now(timezone.utc)
+    if not snapshot.get("ok") and snapshot.get("trouble"):
+        return [Need("info", NO_ANSWER, _sentence(snapshot.get("reason")) + " This window keeps asking. The figures here are the last ones "
+                     "seen, if any. If this stays for minutes, look at logs\\meowth.log.")]
     if not snapshot.get("ok"):
         return [Need("bad", "Meowth is not running",
                      "Nothing is traded and no safety check runs until it is started. The figures here are the last "
@@ -189,7 +195,7 @@ def calls(snapshot: dict, items: list[Need]) -> set[str]:
 def headline(snapshot: dict, items: list[Need]) -> tuple[str, str]:
     """(sentence, tone) for the top of the Overview: the answer to 'is everything all right?'."""
     if not snapshot.get("ok"):
-        return ("Meowth is not running", "bad")
+        return (NO_ANSWER, "warn") if snapshot.get("trouble") else ("Meowth is not running", "bad")
     state = snapshot["state"]
     urgent = [item for item in items if item.level == "bad"]
     asks = [item for item in items if item.level == "warn"]
@@ -204,7 +210,7 @@ def headline(snapshot: dict, items: list[Need]) -> tuple[str, str]:
 def mode_pill(snapshot: dict) -> tuple[str, str]:
     """(text, tone) for the small label under the name. Words first, colour second."""
     if not snapshot.get("ok"):
-        return ("Not running", "off")
+        return ("No answer", "warn") if snapshot.get("trouble") else ("Not running", "off")
     state = snapshot["state"]
     if state.get("halted"):
         return ("Halted", "bad")
@@ -442,14 +448,19 @@ def rank_words(plan: dict | None) -> str:
 
 
 def as_csv(columns: tuple[str, ...], rows: list[tuple[Cell, ...]], raw_numbers: bool = True) -> str:
-    """The table for a spreadsheet: plain numbers, and no cell that a spreadsheet would run as a formula."""
+    """The table for a spreadsheet: plain numbers, and no cell that a spreadsheet would run as a formula.
+
+    A cell whose text holds no figure ("", "too new", "not known") is written as shown: its number only sorts it.
+    """
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
     writer.writerow(columns)
     for row in rows:
         cells = []
-        for shown, key in row:
-            value: Any = key if raw_numbers and isinstance(key, float) else shown
+        for name, (shown, key) in zip(columns, row):
+            value: Any = key if raw_numbers and isinstance(key, float) and any(c.isdigit() for c in shown) else shown
+            if name == "When" and value is key:
+                value = f"{datetime.fromtimestamp(key):%Y-%m-%d %H:%M:%S}"  # local time, sorted by a spreadsheet as a date
             if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
                 value = "'" + value
             cells.append(value)

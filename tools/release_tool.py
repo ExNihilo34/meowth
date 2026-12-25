@@ -5,7 +5,8 @@ It starts nothing, stops nothing, never talks to Robinhood and never touches a h
     python release_tool.py check
         every file named in docs/RELEASE_FILES.json against its checksum; exit code 0 = all as built
     python release_tool.py reports <home folder> <version>
-        exit code 0 when <home folder>/health.json was written by that version
+        exit code 0 when that version really runs: it finished starting after CURRENT was last written, its
+        process is alive, and its heartbeat and its dashboard name that same process
     python release_tool.py signin <home folder>
         exit code 1 when the saved Robinhood sign-in has run out or runs out within 10 minutes (asked of
         Meowth's own login_watch, which prints and keeps nothing from the sign-in file); else 0
@@ -77,12 +78,47 @@ def write_list(folder) -> int:
 
 
 def reports(home, version) -> bool:
-    """True when the heartbeat file in the home folder was written by `version`."""
+    """True when `version` finished starting after the last switch and its process is alive.
+
+    The heartbeat alone is not enough: it begins before the settings and the books are opened, and the file stays
+    behind after a start that failed. data/dashboard.json is written last and removed on every orderly exit.
+    """
+    home = Path(home)
     try:
-        beat = json.loads((Path(home) / "health.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        beat = json.loads((home / "health.json").read_text(encoding="utf-8"))
+        dashboard = json.loads((home / "data" / "dashboard.json").read_text(encoding="utf-8"))
+        if beat["version"] != str(version) or beat["pid"] != dashboard["pid"]:
+            return False
+        started = datetime.fromisoformat(dashboard["started"]).timestamp()
+        return started >= (home / "CURRENT").stat().st_mtime and process_alive(dashboard["pid"])
+    except (OSError, ValueError, TypeError, KeyError):
         return False
-    return isinstance(beat, dict) and beat.get("version") == str(version)
+
+
+def process_alive(pid) -> bool:
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return False
+    if sys.platform != "win32":
+        import os
+
+        try:
+            os.kill(pid, 0)
+        except OSError:
+            return False
+        return True
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel.OpenProcess(0x1000, False, pid)  # only the right to ask whether it still runs
+    if not handle:
+        return False
+    try:
+        code = wintypes.DWORD()
+        return bool(kernel.GetExitCodeProcess(wintypes.HANDLE(handle), ctypes.byref(code))) and code.value == 259
+    finally:
+        kernel.CloseHandle(wintypes.HANDLE(handle))
 
 
 def sign_in_minutes_left(home, now=None):

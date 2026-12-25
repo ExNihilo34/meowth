@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.5.0 (run 6): fixes from an independent review
+
+- Done: 2 serious and 10 smaller faults in the window and the install files; see docs/CHANGES_2.5.0.md.
+- Tested: a deposit in the round of a snapshot; failed, dead and old starts.
+
 ## 2.4.0 (run 5): the long history
 
 - Done: a replay of the plain rule since 2004 on the Performance page; exact market growth on days with a deposit.

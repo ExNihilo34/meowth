@@ -55,6 +55,7 @@ echo Checking Robinhood with %OLD% (read-only, places nothing)...
 "%OLDPY%" -m meowth doctor --broker --home "%HOME_DIR%" >> "%LOG%" 2>&1
 if errorlevel 1 echo NOTE: that check did not pass. %OLD% runs, but invests again only once the check passes. Tell Claude.
 ping -n 4 127.0.0.1 >nul
+schtasks /end /tn "Meowth" >> "%LOG%" 2>&1
 schtasks /run /tn "Meowth" >> "%LOG%" 2>&1
 echo Waiting until Meowth %OLDVER% reports (up to 5 minutes)...
 set /a TRIES=0
@@ -100,6 +101,8 @@ goto end
 
 :stuck
 echo [%date% %time%] rollback: Meowth did not stop within 4 minutes; CURRENT names %OLD% >> "%LOG%"
+"%OLDPY%" -m meowth doctor --broker --home "%HOME_DIR%" >> "%LOG%" 2>&1
+if errorlevel 1 echo NOTE: the read-only Robinhood check did not pass. %OLD% invests again only once it passes.
 echo Meowth has not stopped yet. It stops as soon as it sees the request.
 echo NEXT: when it has stopped, run start_meowth.bat in %HOME_DIR%.
 goto end

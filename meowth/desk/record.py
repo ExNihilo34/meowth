@@ -7,7 +7,7 @@ same way (the same deposits, held in the index fund), so the two can be compared
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from ..util import money, parse_ts
@@ -15,6 +15,10 @@ from . import model
 
 YEAR = 365.25
 FEW_DAYS = 365  # under a year of days, no yearly rate is shown: it would be a guess made of noise
+
+
+SAME_ROUND = timedelta(minutes=10)
+ENTRIES_KEPT = 5000  # dashboard.MAX_ENTRIES
 
 
 @dataclass
@@ -63,9 +67,35 @@ def _step(before: float, after: float, flow: float, working: float) -> float | N
     return (after - before - flow) / base
 
 
+def _settle(points: list[tuple[datetime, float]], flows: list[tuple[datetime, float]]) -> list[tuple[datetime, float]]:
+    """The flows, each dated no later than the first snapshot that holds its money.
+
+    A snapshot carries the time its round began, so money booked earlier in that same round is dated seconds AFTER a
+    snapshot that already counts it. The times cannot tell; the size can: whichever reading leaves the smaller jump.
+    """
+    out = []
+    for when, amount in flows:
+        spot = next((n for n in range(len(points) - 1, -1, -1) if points[n][0] < when), None)
+        if spot is not None and when - points[spot][0] <= SAME_ROUND:
+            value, counted, not_yet = points[spot][1], 0.0, 0.0
+            if spot:
+                step = value - points[spot - 1][1]
+                counted, not_yet = counted + abs(step - amount), not_yet + abs(step)
+            if spot + 1 < len(points):
+                step = points[spot + 1][1] - value
+                counted, not_yet = counted + abs(step), not_yet + abs(step - amount)
+            if counted < not_yet:
+                when = points[spot][0]
+        out.append((when, amount))
+    return out
+
+
 def work_out(equity: Any, benchmark: Any, entries: Any) -> Record:
     points, market = _timed(equity), dict(_timed(benchmark))
-    flows, record = _flows(entries), Record()
+    if len(entries or []) >= ENTRIES_KEPT:  # the oldest entries were left out of the answer: money moved before them is unknown
+        oldest = min((when for when, _a in _timed([(e.get("ts"), 0) for e in entries if isinstance(e, dict)])), default=None)
+        points = [p for p in points if oldest is None or p[0] >= oldest]
+    flows, record = _settle(points, _flows(entries)), Record()
     if len(points) < 2:
         return record
     mine_total, market_total, market_ok = 1.0, 1.0, points[0][0] in market
@@ -141,7 +171,8 @@ def verdict(record: Record) -> str:
     if len(record.mine) < 2:
         return "Two days of history are needed before there is anything to compare."
     span = f"{record.days} day{'' if record.days == 1 else 's'} since {model.day_words(record.mine[0][0], True)}"
-    text = f"Over {span}. Deposits and withdrawals are left out of the growth."
+    text = (f"Over {span}. Deposits and withdrawals are left out of the growth. Meowth cannot tell a dividend from a deposit, "
+            "so dividends are left out too and the growth is slightly understated.")
     if record.days < FEW_DAYS:
         text += " That is far too short to tell skill from luck: judge the rule after years, not weeks."
     else:

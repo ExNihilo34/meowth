@@ -243,8 +243,10 @@ class Desk(QMainWindow):
     def _read_entries(self) -> list | None:
         try:
             return self.api.get("/api/entries").get("entries")
-        except (classic.ApiError, AttributeError):  # an older Meowth does not know the question: everything else still works
-            return None
+        except classic.ApiError as exc:
+            return None if exc.status == 404 else self.entries  # 404 = an older Meowth; anything else passes: keep what was read
+        except AttributeError:
+            return self.entries
 
     def refresh(self) -> None:
         self.wake.set()

@@ -237,7 +237,7 @@ class Overview(Page):
         running, state = bool(snapshot.get("ok")), snapshot.get("state") or {}
         items = snapshot["needs"]
         sentence, _colour = model.headline(snapshot, items)
-        self.title.setText(sentence if items or running else "Meowth is not running")
+        self.title.setText(sentence)
         if self.changed("needs", (items, sentence)):
             focus = self.needs_holder.isAncestorOf(self.focusWidget()) if self.focusWidget() else False
             clear(self.needs_box)
@@ -470,7 +470,7 @@ class Approvals(Page):
         running = bool(snapshot.get("ok"))
         waiting = model.approvals(snapshot.get("state") or {})
         if not running:
-            self.say_lead("Meowth is not running, so nothing can be decided right now.")
+            self.say_lead(f"{model.headline(snapshot, [])[0]}, so nothing can be decided right now.")
         elif waiting:
             self.say_lead("These orders wait for your yes. A yes is good until the end of the next trading window.")
         else:
@@ -711,7 +711,7 @@ class Performance(Page):
             done, words = record.Record(), "This page needs Meowth 2.1.0 or later to be running; the one that runs now is older."
         else:
             done = record.work_out(equity, benchmark, entries)
-            words = record.verdict(done)
+            words = record.verdict(done) if snapshot.get("ok") or equity else "Your record shows once this window has reached Meowth. Long history works now."
         self.words.setText(words)
         figures = record.tiles(done)
         self._tiles(figures)

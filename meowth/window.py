@@ -53,16 +53,21 @@ SERIES_EVERY_SECONDS = 60.0  # the chart's points change once a day: asked for o
 ACTIVITY_ROWS = 80
 TIMEOUT_SECONDS = 4.0
 NOT_RUNNING = "Meowth is not running. Press Start Meowth, or double-click start_meowth.bat."
+SLOW = f"Meowth did not answer within {TIMEOUT_SECONDS:.0f} seconds."
 
 Transport = Callable[[str, str, dict, bytes], tuple[int, bytes]]
 
 
 class ApiError(Exception):
-    """A request the dashboard did not answer with 200; `status` is 0 when nothing answered."""
+    """A request the dashboard did not answer with 200; `status` is 0 when no answer came.
 
-    def __init__(self, message: str, status: int = 0) -> None:
+    `running` (2.5.0): Meowth is there all the same: it answered with an error, or took too long to answer.
+    """
+
+    def __init__(self, message: str, status: int = 0, running: bool | None = None) -> None:
         super().__init__(message)
         self.status = status
+        self.running = status != 0 if running is None else running
 
 
 def _http(method: str, url: str, headers: dict, body: bytes) -> tuple[int, bytes]:
@@ -111,6 +116,8 @@ class Api:
         try:
             status, raw = self._transport(method, f"http://127.0.0.1:{port}{path}", headers, body)
         except (OSError, ValueError) as exc:  # refused, timed out, reset: Meowth is not answering
+            if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+                raise ApiError(SLOW, running=True) from exc  # something holds the port open: busy, not gone
             raise ApiError(NOT_RUNNING) from exc
         try:
             answer = json.loads(raw.decode("utf-8")) if raw else None
@@ -158,7 +165,7 @@ def gather(api: Api, want_series: bool = True, budget_folder: Path | None = None
             out["equity"] = api.get("/api/series?metric=equity").get("points", [])
             out["benchmark"] = api.get("/api/series?metric=benchmark").get("points", [])
     except ApiError as exc:
-        out["reason"] = str(exc)
+        out["reason"], out["trouble"] = str(exc), exc.running
         return out
     except (AttributeError, TypeError) as exc:  # an answer of an unexpected shape
         out["reason"] = f"The dashboard's answer could not be read ({exc})."

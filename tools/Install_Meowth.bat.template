@@ -33,6 +33,7 @@ if /i "%OLD%"=="Meowth_v1.11.0" goto oldok
 if /i "%OLD:~0,9%"=="Meowth_v2" goto oldok
 goto wrongversion
 :oldok
+set "OLDVER=%OLD:Meowth_v=%"
 set "OLDDIR=%HOME_DIR%\%OLD%"
 set "OLDPY=%OLDDIR%\.venv\Scripts\python.exe"
 if not exist "%OLDPY%" goto noold
@@ -56,9 +57,10 @@ echo.
 if not exist "%BACKUP%" mkdir "%BACKUP%"
 if not exist "%HOME_DIR%\logs" mkdir "%HOME_DIR%\logs"
 echo [%date% %time%] install of Meowth @VERSION@ started (INSTALL was typed), over %OLD% > "%LOG%"
-if exist "%TOOL%" goto unpacked
+if not exist "%ZIP%" goto unpacked
 echo Unpacking Meowth @VERSION@...
 "%OLDPY%" -c "import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "%ZIP%" "%HOME_DIR%" >> "%LOG%" 2>&1
+if errorlevel 1 goto unpackfailed
 :unpacked
 if not exist "%TOOL%" goto unpackfailed
 echo Checking every file of Meowth @VERSION@...
@@ -87,7 +89,7 @@ if errorlevel 1 goto brokerfailed
 copy /y "%HOME_DIR%\CURRENT" "%BACKUP%\CURRENT_before.txt" >nul
 if not exist "%BACKUP%\CURRENT_before.txt" goto backupfailed
 findstr /c:"v@VERSION@ |" "%HOME_DIR%\CHANGELOG.md" >nul 2>&1
-if errorlevel 1 >>"%HOME_DIR%\CHANGELOG.md" echo - v@VERSION@ ^| 2026-12-25 ^| software-rebuild ^| Meowth @VERSION@: new desktop window and fixes, see Meowth_v@VERSION@\docs\CHANGES_@VERSION@.md. No change to config.toml, to any limit or to how Meowth trades. Undo: Rollback_Meowth.bat next to the installer.
+if errorlevel 1 >>"%HOME_DIR%\CHANGELOG.md" echo - v@VERSION@ ^| @DATE@ ^| software-rebuild ^| Meowth @VERSION@: new desktop window and fixes, see Meowth_v@VERSION@\docs\CHANGES_@VERSION@.md. No change to config.toml, to any limit or to how Meowth trades. Undo: Rollback_Meowth.bat next to the installer.
 >"%HOME_DIR%\CURRENT" echo %NEWNAME%
 echo [%date% %time%] CURRENT now names %NEWNAME% >> "%LOG%"
 "%PY%" -m meowth running --home "%HOME_DIR%" >nul 2>&1
@@ -103,6 +105,8 @@ ping -n 3 127.0.0.1 >nul
 goto waitstop
 :starttask
 ping -n 4 127.0.0.1 >nul
+rem Nothing of Meowth runs here. A start that failed earlier may still wait for a key; it would block the new start.
+schtasks /end /tn "Meowth" >> "%LOG%" 2>&1
 schtasks /run /tn "Meowth" >> "%LOG%" 2>&1
 echo Waiting until Meowth @VERSION@ reports (up to 5 minutes)...
 set /a TRIES=0
@@ -126,8 +130,16 @@ set "RC=0"
 goto end
 
 :already
-echo Meowth is already on @VERSION@, so there is nothing to install. Nothing was changed.
+if not exist "%PY%" goto alreadyoff
+"%PY%" "%TOOL%" reports "%HOME_DIR%" @VERSION@
+if errorlevel 1 goto alreadyoff
+echo Meowth is already on @VERSION@ and running, so there is nothing to install. Nothing was changed.
 set "RC=0"
+goto end
+
+:alreadyoff
+echo Meowth is set to @VERSION@, but @VERSION@ is not running right now. Nothing was changed.
+echo NEXT: run restart_meowth.bat in %HOME_DIR%. If it does not start, run Rollback_Meowth.bat next to this file.
 goto end
 
 :nohome
@@ -240,14 +252,30 @@ if errorlevel 1 echo NOTE: that check did not pass. %OLD% runs, but invests agai
 "%OLDPY%" -m meowth running --home "%HOME_DIR%" >nul 2>&1
 if not errorlevel 1 goto putbackdone
 ping -n 4 127.0.0.1 >nul
+schtasks /end /tn "Meowth" >> "%LOG%" 2>&1
 schtasks /run /tn "Meowth" >> "%LOG%" 2>&1
+echo Waiting until Meowth %OLDVER% reports (up to 5 minutes)...
+set /a TRIES=0
+:putbackreport
+ping -n 6 127.0.0.1 >nul
+"%OLDPY%" "%TOOL%" reports "%HOME_DIR%" %OLDVER%
+if not errorlevel 1 goto putbackdone
+set /a TRIES+=1
+if %TRIES% LSS 60 goto putbackreport
+echo [%date% %time%] install finished: FAILED, CURRENT names %OLD%, but it does not report >> "%LOG%"
+echo The update was NOT installed, and Meowth %OLD% did NOT start again: Meowth is off.
+echo NEXT: run start_meowth.bat in %HOME_DIR% and tell Claude what its window says.
+goto end
+
 :putbackdone
-echo [%date% %time%] install finished: FAILED, %OLD% was put back >> "%LOG%"
+echo [%date% %time%] install finished: FAILED, %OLD% was put back and runs >> "%LOG%"
 echo The update was NOT installed. Meowth %OLD% is running again. The details are in %LOG%. Tell Claude.
 goto end
 
 :putbackstuck
 echo [%date% %time%] FAILED: Meowth has not stopped; CURRENT names %OLD% >> "%LOG%"
+"%OLDPY%" -m meowth doctor --broker --home "%HOME_DIR%" >> "%LOG%" 2>&1
+if errorlevel 1 echo NOTE: the read-only Robinhood check did not pass. %OLD% invests again only once it passes.
 echo Meowth has not stopped yet. It stops as soon as it sees the request.
 echo NEXT: when it has stopped, run start_meowth.bat in %HOME_DIR%. Tell Claude.
 goto end

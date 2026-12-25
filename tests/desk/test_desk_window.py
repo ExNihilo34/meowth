@@ -382,3 +382,29 @@ def test_the_long_history_works_without_meowth_and_leaves_the_setting_alone(open
     assert page.years.isVisible() and not (desk.home / "config.toml").exists()
     press(page, "Your account")
     assert page.words.text() == account and page.months.isVisible() and not page.years.isVisible()
+
+
+@pytest.mark.parametrize("failure", [classic.ApiError("internal error", 500), TimeoutError("timed out")])
+def test_a_meowth_that_answers_badly_is_not_called_stopped(opened, failure):
+    desk, _demo = opened()
+
+    def broken(*_args):
+        raise failure
+
+    whole = desk.api._transport
+    desk.api._transport = broken if isinstance(failure, TimeoutError) else (lambda *_a: (500, b'{"error": "internal error"}'))
+    desk.render_snapshot(desk.read())
+    said = desk.pages["Overview"].title.text() + desk.pill.text() + " ".join(map(str, desk.snapshot["needs"]))
+    assert "not running" not in said.lower() and "start" not in said.lower() and "gave no figures" in said
+    desk.api._transport = whole
+    desk.render_snapshot(desk.read())
+    assert desk.snapshot["ok"]
+
+
+def test_entries_that_fail_once_keep_the_last_ones(opened):
+    desk, _demo = opened()
+    before, whole = desk.entries, desk.api._transport
+    assert before
+    desk.api._transport = lambda method, url, *rest: (500, b"{}") if "entries" in url else whole(method, url, *rest)
+    desk.render_snapshot(desk.read())
+    assert desk.entries == before

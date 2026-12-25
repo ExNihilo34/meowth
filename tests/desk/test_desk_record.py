@@ -108,3 +108,43 @@ def test_the_books_give_trades_and_a_taken_back_fill_is_not_one(tmp_path):
     text = record.story(entries, "AAA", datetime(2026, 3, 16, 22, tzinfo=timezone.utc))
     assert text == "AAA: held since Mar 6, 2026 (10 days). 2 buys and 1 sale in the books. Its sales so far: +$59.50. Dividends: $1.25."
     assert "no trade" in record.story(entries, "CCC")
+
+
+def _books(tmp_path, *steps):
+    with Ledger(tmp_path / "l.db") as books:
+        for what, stamp, value in steps:
+            if what == "deposit":
+                books.record_deposit(value, stamp, ts=stamp)
+            else:
+                books.sync_benchmark(50.0)
+                books.record_snapshot(stamp[:10], value, 0, books.benchmark_usd(50.0), ts=stamp)
+        return record.work_out(books.series("equity"), books.series("benchmark"), books.entries())
+
+
+def test_a_deposit_booked_in_the_round_of_a_snapshot_is_not_taken_off_twice(tmp_path):
+    """A snapshot is dated when its round began; the deposit found in that round carries a later time."""
+    done = _books(tmp_path, ("deposit", "2026-03-01T14:00:03.460000+00:00", 500), ("snap", "2026-03-01T14:00:03+00:00", 500),
+                  ("snap", "2026-03-02T14:00:00+00:00", 505), ("deposit", "2026-03-03T14:00:02+00:00", 1000),
+                  ("snap", "2026-03-03T14:00:00+00:00", 1505), ("snap", "2026-03-04T14:00:00+00:00", 1505))
+    assert done.mine[-1][1] == pytest.approx(0.01) and done.market[-1][1] == pytest.approx(0)
+    assert record.worst_drop(done.mine)[0] == 0
+
+
+def test_a_deposit_booked_just_after_a_snapshot_still_counts_for_the_next_one(tmp_path):
+    done = _books(tmp_path, ("deposit", "2026-03-01T13:00:00+00:00", 500), ("snap", "2026-03-01T14:00:00+00:00", 500),
+                  ("deposit", "2026-03-01T14:05:00+00:00", 1000), ("snap", "2026-03-02T14:00:00+00:00", 1500))
+    assert done.mine[-1][1] == pytest.approx(0) and done.market[-1][1] == pytest.approx(0)
+
+
+def test_days_before_the_oldest_entry_are_left_out_when_entries_were_cut(monkeypatch):
+    monkeypatch.setattr(record, "ENTRIES_KEPT", 1)
+    done = record.work_out([[day(2), 100], [day(3), 200], [day(5), 300], [day(6), 303]], [], [flow(4, 100)])
+    assert done.mine[-1][1] == pytest.approx(0.01) and len(done.mine) == 2
+
+
+def test_the_trades_file_has_dates_and_blanks_where_a_spreadsheet_expects_them():
+    fill = {"kind": "fill", "id": "f", "ts": day(2), "symbol": "SPY", "side": "buy", "quantity": 1.0, "price": 5.0, "amount_usd": 5.0, "realized_usd": 0}
+    line = record.model.as_csv(record.TRADE_COLUMNS, record.trade_rows([fill])).splitlines()[1].split(",")
+    assert line[0].startswith("2026-03-0") and ":" in line[0] and line[1:] == ["Bought", "SPY", "1.0", "5.0", "5.0", ""]
+    ranked = record.model.as_csv(record.model.RANK_COLUMNS, record.model.rank_rows({"ranking": {"rows": [{"symbol": "NEW", "returns": {}}]}}))
+    assert "too new" in ranked and "-99" not in ranked
