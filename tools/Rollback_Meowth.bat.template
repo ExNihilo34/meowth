@@ -37,6 +37,9 @@ if /i not "%ANSWER%"=="BACK" goto cancelled
 if not exist "%HOME_DIR%\logs" mkdir "%HOME_DIR%\logs"
 echo [%date% %time%] rollback from @VERSION@ to %OLD% started (BACK was typed) > "%LOG%"
 >"%HOME_DIR%\CURRENT" echo %OLD%
+set "NOW="
+for /f "usebackq delims=" %%v in ("%HOME_DIR%\CURRENT") do if not defined NOW set "NOW=%%v"
+if /i not "%NOW%"=="%OLD%" goto notswitched
 echo [%date% %time%] CURRENT names %OLD% >> "%LOG%"
 cd /d "%OLDDIR%"
 "%OLDPY%" -m meowth running --home "%HOME_DIR%" >nul 2>&1
@@ -97,6 +100,12 @@ goto end
 
 :cancelled
 echo Cancelled. Nothing was changed.
+goto end
+
+:notswitched
+echo [%date% %time%] rollback: CURRENT could not be written >> "%LOG%"
+echo The file CURRENT could not be changed, so Meowth stays on @VERSION@ and runs as before.
+echo NEXT: close programs that may hold the file and run this again. If it fails again, tell Claude.
 goto end
 
 :stuck

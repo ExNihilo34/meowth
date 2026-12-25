@@ -348,7 +348,7 @@ class Holdings(Page):
             return
         symbol = row[0][0]
         self.story.setText(record.story(entries, symbol) if entries is not None else
-                           "The trades cannot be shown: the Meowth that is running is older than this window.")
+                           self.desk.no_books or "The trades show once this window has reached Meowth.")
         self.trades.fill(record.trade_rows(entries, symbol))
         self.trades.setVisible(bool(entries))
 
@@ -716,13 +716,13 @@ class Performance(Page):
         if self.long:
             self._show_long(snapshot.get("state") or {})
             return
-        equity, benchmark = self.desk.series
+        equity, benchmark = self.desk.books
         entries = self.desk.entries
         self.save.setEnabled(bool(record.trades(entries)))
-        if not self.changed("input", ("account", len(equity), equity[-1:], benchmark[-1:], None if entries is None else (len(entries), entries[-1:]))):
+        if not self.changed("input", ("account", len(equity), equity[-1:], benchmark[-1:], self.desk.no_books, None if entries is None else (len(entries), entries[-1:]))):
             return
-        if entries is None and snapshot.get("ok"):
-            done, words = record.Record(), "This page needs Meowth 2.1.0 or later to be running; the one that runs now is older."
+        if entries is None and self.desk.no_books:
+            done, words = record.Record(), self.desk.no_books
         else:
             done = record.work_out(equity, benchmark, entries)
             words = record.verdict(done) if snapshot.get("ok") or equity else "Your record shows once this window has reached Meowth. Long history works now."
@@ -873,14 +873,13 @@ class Reports(Page):
         month = self.month.currentData()
         if not month or self.desk.entries is None:
             return None
-        return statement.make(month, *self.desk.series, self.desk.entries, str((self.desk.snapshot.get("state") or {}).get("mode") or ""))
+        return statement.make(month, *self.desk.books, self.desk.entries, str((self.desk.snapshot.get("state") or {}).get("mode") or ""))
 
     def _write(self) -> None:
         made = self._statement()
         self.save.setEnabled(made is not None)
         if made is None:
-            self.sheet.setPlainText("The running Meowth is older than 2.1.0 and does not give out its books." if self.desk.snapshot.get("ok") and
-                                    self.desk.entries is None else "The first statement appears after the first daily value.")
+            self.sheet.setPlainText(self.desk.no_books or "The first statement appears after the first daily value.")
             return
         self.sheet.setHtml(statement.as_html(made, INK["text"], INK["muted"], INK["accent"]))
 
@@ -941,10 +940,10 @@ class Reports(Page):
 
     def show_snapshot(self, snapshot: dict) -> None:
         self.make.setEnabled(bool(snapshot.get("ok")) and "report" not in self.desk.busy)
-        equity, benchmark = self.desk.series
+        equity, benchmark = self.desk.books
         entries = self.desk.entries
         state = snapshot.get("state") or {}
-        if not self.monthly or not self.changed("statement", (len(equity), equity[-1:], benchmark[-1:], state.get("mode"),
+        if not self.monthly or not self.changed("statement", (len(equity), equity[-1:], benchmark[-1:], state.get("mode"), self.desk.no_books,
                                                               None if entries is None else (len(entries), entries[-1:]))):
             return
         chosen, names = self.month.currentData(), statement.months(equity)

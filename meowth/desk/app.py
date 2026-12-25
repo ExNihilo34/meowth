@@ -38,6 +38,8 @@ log = logging.getLogger(__name__)
 ACTIVITY_LIMIT = 500
 START_PATIENCE_SECONDS = 90
 SIGN_IN_FILE = "sign_in_again_meowth.bat"
+OLDER = "This needs Meowth 2.1.0 or later to be running; the one that runs now is older than this window."
+NOT_READ = "Meowth's books could not be read just now. The window tries again by itself."
 UNSURE = ("Meowth did not answer in time, so it is not certain whether this went through. Look at what is shown here once it "
           "answers again before you repeat it.")
 
@@ -76,7 +78,9 @@ class Desk(QMainWindow):
         self.snapshot: dict = {"ok": False, "reason": "Connecting to Meowth...", "needs": []}
         self.series: tuple[list, list] = ([], [])
         self.called: set[str] | None = None  # what the taskbar has already flashed for
+        self.books: tuple[list, list] = ([], [])  # the daily values read together with `entries`: never newer than them
         self.entries: list | None = None  # None: not read, or the running Meowth is too old to give them
+        self.no_books = ""  # why there are no entries, in words
         self.last_good: dict | None = None
         self.starting = 0.0
         self.closing, self.wake = threading.Event(), threading.Event()
@@ -272,7 +276,7 @@ class Desk(QMainWindow):
         while not self.closing.is_set():
             want = time.monotonic() - last_series >= classic.SERIES_EVERY_SECONDS
             shot = self.read(want)
-            if shot["ok"] and want:
+            if shot["ok"] and want and not shot.get("books_failed"):
                 last_series = time.monotonic()
             try:
                 self.post.arrived.emit("snapshot", shot)
@@ -287,20 +291,18 @@ class Desk(QMainWindow):
         try:
             shot = classic.gather(self.api, want_series, self.fleet_folder, ACTIVITY_LIMIT)
             if shot["ok"] and want_series:
-                shot["entries"] = self._read_entries()
+                try:
+                    shot["entries"] = self.api.get("/api/entries").get("entries")
+                except (classic.ApiError, AttributeError) as exc:
+                    if getattr(exc, "status", None) == 404:
+                        shot["entries"] = None  # an older Meowth
+                    else:
+                        shot["books_failed"] = True  # it passes: the last ones stay, with the values that belong to them
         except Exception as exc:  # noqa: BLE001 - whatever happens, the window says so and tries again
             log.exception("A refresh failed")
             shot = {"ok": False, "reason": f"The window could not read Meowth's answer ({type(exc).__name__})."}
         shot["expiry"] = model.sign_in_expiry(self.home)
         return shot
-
-    def _read_entries(self) -> list | None:
-        try:
-            return self.api.get("/api/entries").get("entries")
-        except classic.ApiError as exc:
-            return None if exc.status == 404 else self.entries  # 404 = an older Meowth; anything else passes: keep what was read
-        except AttributeError:
-            return self.entries
 
     def refresh(self) -> None:
         self.wake.set()
@@ -318,7 +320,11 @@ class Desk(QMainWindow):
             self.last_good = shot
             if "equity" in shot:
                 self.series = (shot.get("equity") or [], shot.get("benchmark") or [])
-                self.entries = shot.get("entries")
+                if not shot.get("books_failed"):
+                    self.books, self.entries = self.series, shot.get("entries")
+                    self.no_books = "" if self.entries is not None else OLDER
+                elif self.entries is None:
+                    self.no_books = NOT_READ
             self.starting = 0.0
         elif self.last_good is not None:  # keep the last figures on the screen, clearly marked as old
             shot = {**shot, "state": self.last_good["state"], "activity": self.last_good.get("activity") or [],

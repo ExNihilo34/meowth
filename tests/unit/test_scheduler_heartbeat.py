@@ -7,6 +7,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from meowth import heartbeat, scheduler
+from meowth.util import read_text_with_retry
 
 
 def utc(*parts):
@@ -58,7 +59,7 @@ def test_heartbeat_thread_writes_and_stops(tmp_path):
     deadline = time.monotonic() + 2.0
     while not (tmp_path / "health.json").exists() and time.monotonic() < deadline:
         time.sleep(0.01)
-    assert json.loads((tmp_path / "health.json").read_text(encoding="utf-8"))["version"] == "1.2.3"
+    assert json.loads(read_text_with_retry(tmp_path / "health.json"))["version"] == "1.2.3"
     stop.set()
     thread.join(timeout=2.0)
     assert not thread.is_alive() and thread.daemon and seen == ["v1.2.3 up"]

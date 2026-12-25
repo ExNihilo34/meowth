@@ -642,6 +642,17 @@ class Engine:
             if not math.isfinite(price) or price <= 0:
                 adopted_file.note_pending(self.home, symbol, stamp)  # tried again at the next check
                 continue
+            off_list = symbol not in allowed
+            if off_list:
+                # 2.10.0: noted BEFORE the shares are booked. Once booked they look like any holding, and without the
+                # note the next rebalance would sell them as "not on the list". No note, no booking: next check again.
+                try:
+                    known = symbol in adopted_file.symbols(self.home, sure=True)
+                    adopted_file.record_adopted(self.home, symbol, reported[symbol], price, stamp)
+                except OSError as exc:
+                    log.warning("%s cannot be written right now, so %s is taken in at the next check: %s",
+                                adopted_file.FILE_NAME, symbol, exc)
+                    continue
             ref = f"transfer-{symbol}-{stamp[:10]}-{reported[symbol]:.6f}"
             before = self.ledger.cash_usd()
             try:
@@ -652,15 +663,15 @@ class Engine:
                     self.ledger.record_withdrawal(left, ref + "-rounding", ts=stamp)
             except ValueError as exc:
                 log.warning("Transferred shares of %s could not be taken into the books: %s", symbol, exc)
+                if off_list and not known:
+                    try:
+                        adopted_file.forget(self.home, symbol)
+                    except OSError as again:
+                        log.warning("%s still names %s: %s", adopted_file.FILE_NAME, symbol, again)
                 continue
             text = f"{extra:.6f} shares of {symbol} (about {extra * price:.2f} USD) that were moved into the account"
-            off_list = symbol not in allowed
             if off_list:
                 text += " (not on the list in config.toml: judged like a young fund from the next start)"
-                try:
-                    adopted_file.record_adopted(self.home, symbol, reported[symbol], price, stamp)
-                except OSError as exc:
-                    log.warning("%s could not be written: %s", adopted_file.FILE_NAME, exc)
             else:
                 adopted_file.clear_pending(self.home, symbol)
             self.ledger.log(
@@ -757,7 +768,11 @@ class Engine:
         self._unjudged = frozenset(symbol for symbol in young if symbol not in ranked)
         # 1.9.8: a holding adopted off the list since the last start is not in the price table yet: held as it is
         if getattr(self.cfg, "adopt_transfers", False):
-            self._unjudged |= frozenset(s for s in adopted_file.symbols(self.home) if s not in ranked)
+            try:
+                mine = adopted_file.symbols(self.home, sure=True)
+            except OSError as exc:  # 2.10.0: unknown is not "none": planning without them would sell them
+                raise PriceError(f"{adopted_file.FILE_NAME} cannot be read right now ({exc}); no plan is made") from exc
+            self._unjudged |= frozenset(s for s in mine if s not in ranked)
         if wide is None:
             momentum = momentum_trend_targets(ranked, self.cfg.top_n, self.cfg.sma_months, short_ok=young)
         else:

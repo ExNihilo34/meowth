@@ -108,7 +108,10 @@ def work_out(equity: Any, benchmark: Any, entries: Any) -> Record:
         length = (end - start).total_seconds() or 1.0
         inside = [(when, amount) for when, amount in flows if start < when <= end]
         moved = sum(amount for _when, amount in inside)
-        working = sum(amount * (end - when).total_seconds() / length for when, amount in inside)
+        # Money taken out counts for at most half the step: a gain made before a large withdrawal must not be measured
+        # against the little that was left after it.
+        working = sum(amount * (share if amount > 0 else min(share, 0.5))
+                      for amount, share in ((a, (end - when).total_seconds() / length) for when, a in inside))
         day, step = end.astimezone().date(), _step(before, after, moved, working)
         if step is None:
             record.skipped += 1

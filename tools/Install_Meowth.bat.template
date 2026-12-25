@@ -250,10 +250,12 @@ cd /d "%OLDDIR%"
 "%OLDPY%" -m meowth doctor --broker --home "%HOME_DIR%" >> "%LOG%" 2>&1
 if errorlevel 1 echo NOTE: that check did not pass. %OLD% runs, but invests again only once the check passes.
 "%OLDPY%" -m meowth running --home "%HOME_DIR%" >nul 2>&1
-if not errorlevel 1 goto putbackdone
+rem Something runs already (the watchdog may have started it): it must report too before it counts as running.
+if not errorlevel 1 goto putbackwaiting
 ping -n 4 127.0.0.1 >nul
 schtasks /end /tn "Meowth" >> "%LOG%" 2>&1
 schtasks /run /tn "Meowth" >> "%LOG%" 2>&1
+:putbackwaiting
 echo Waiting until Meowth %OLDVER% reports (up to 5 minutes)...
 set /a TRIES=0
 :putbackreport

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -148,3 +148,10 @@ def test_the_trades_file_has_dates_and_blanks_where_a_spreadsheet_expects_them()
     assert line[0].startswith("2026-03-0") and ":" in line[0] and line[1:] == ["Bought", "SPY", "1.0", "5.0", "5.0", ""]
     ranked = record.model.as_csv(record.model.RANK_COLUMNS, record.model.rank_rows({"ranking": {"rows": [{"symbol": "NEW", "returns": {}}]}}))
     assert "too new" in ranked and "-99" not in ranked
+
+
+def test_a_gain_before_a_large_withdrawal_is_not_measured_against_what_was_left():
+    start = datetime(2026, 12, 10, tzinfo=timezone.utc)
+    equity = [[start.isoformat(), 1000.0], [(start + timedelta(days=1)).isoformat(), 40.0]]
+    out = [{"ts": (start + timedelta(hours=1)).isoformat(), "kind": "withdrawal", "id": "w", "amount_usd": 980.0}]
+    assert 0.02 <= record.work_out(equity, equity, out).mine[-1][1] < 0.05

@@ -2,6 +2,12 @@
 
 Latest checkpoint first.
 
+## 2.10.0 (run 11): findings of the second independent review
+
+- Done: all eight findings, each confirmed in the code first. The one about moved-in shares touches `engine.py`: the
+  note in adopted_symbols.json is now written before the shares are booked.
+- Tested: every finding has its own test (`tests/unit/test_v2100_review_fixes.py`, `tests/desk`).
+
 ## 2.9.0 (run 10): the report for Claude
 
 - Done: More > Report for Claude; private parts are taken out in `meowth/desk/case.py` (`clean`).

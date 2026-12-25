@@ -52,6 +52,11 @@ def make(month: str, equity: Any, benchmark: Any, entries: Any, mode: str = "", 
         return made
     first, last = max(0, inside[0] - 1), inside[-1]  # a month starts from the last value of the month before
     done = record.work_out(equity, benchmark, entries)
+    cut = len(points) - len(done.mine) if done.mine else 0
+    if done.mine and first < cut:  # deposits of that time are not in the answer: any figure would be a guess
+        made.lead = (f"Meowth gives this window its latest {record.ENTRIES_KEPT:,} entries, and they no longer reach back to this month, "
+                     "so no statement can be made here. Any days, on this page, still covers it.")
+        return made
     grown = next(((a, b) for name, a, b in done.months if name == month), None)
     if grown is None:
         made.lead = "Two days of history are needed before there is anything to compare."
@@ -71,7 +76,6 @@ def make(month: str, equity: Any, benchmark: Any, entries: Any, mode: str = "", 
     made.money += [("Deposits", money(put_in)), ("Withdrawals", money(taken)), ("Gain or loss on investments", model.signed(earned)),
                    (f"Value on {model.day_words(_day(ended), True)}", money(end))]
     if done.mine and grown is not None:
-        cut = len(points) - len(done.mine)  # days the books no longer cover
         fall, top, bottom = record.worst_drop(done.mine[max(0, first - cut):last + 1 - cut])
         made.money.append(("Largest fall on the way", "none" if fall == 0 else
                            f"{record.percent(fall)} ({model.day_words(top)} to {model.day_words(bottom)})"))

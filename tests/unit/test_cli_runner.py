@@ -10,6 +10,7 @@ from meowth import runner
 from meowth.app import build_runtime
 from meowth.config import load_config
 from meowth.ledger import Ledger
+from meowth.util import read_text_with_retry
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -148,7 +149,7 @@ def test_run_writes_health_and_refuses_a_second_copy(tmp_path):
         while time.monotonic() < deadline and not (home / "data" / "dashboard.json").exists():
             assert first.poll() is None, first.stderr.read()
             time.sleep(0.1)
-        health = json.loads((home / "health.json").read_text(encoding="utf-8"))
+        health = json.loads(read_text_with_retry(home / "health.json"))
         assert set(health) == {"ts", "timestamp", "version", "pid"} and isinstance(health["pid"], int)
         meowth_pid = health["pid"]
         assert meowth_pid == int((home / "data" / "meowth.pid").read_text(encoding="utf-8"))

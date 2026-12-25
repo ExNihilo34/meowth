@@ -79,6 +79,7 @@ class _FileTokenStorage:
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self._known: dict = {}  # 2.8.0: the last contents read or written, for when Windows refuses the file
+        self._read()  # 2.10.0: known from the start, so even the first save has both parts
 
     def _read(self) -> dict:
         try:

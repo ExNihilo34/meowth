@@ -76,7 +76,7 @@ def words(done: Long, own_core: float | None) -> str:
     mine = dict(growth(done.rule))
     fall = (1 + mine[bottom]) / (1 + mine[top]) - 1 if top and bottom else 0.0
     text = (f"The plain rule on ten index funds, month by month from {done.rule[0][0]:%B %Y} to {done.rule[-1][0]:%B %Y}, trading "
-            "costs included, taxes not. This is a replay, not your account: your own list, limits and fills differ, falls inside a "
+            "costs included, taxes not; money out of the market earns what short government bonds (SHY) paid. This is a replay, not your account: your own list, limits and fills differ, falls inside a "
             "month do not show, and the past does not promise anything.")
     text += (f" In the worst stretch of the S&P 500 ({model.day_words(top, True)} to {model.day_words(bottom, True)}: "
              f"{record.percent(drop)}) the rule did {record.percent(fall)}. The price of that protection: it falls behind in many good years.")

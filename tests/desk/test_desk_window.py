@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import threading
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from PySide6.QtCore import Qt
@@ -408,6 +409,46 @@ def test_entries_that_fail_once_keep_the_last_ones(opened):
     desk.api._transport = lambda method, url, *rest: (500, b"{}") if "entries" in url else whole(method, url, *rest)
     desk.render_snapshot(desk.read())
     assert desk.entries == before
+
+
+def test_a_deposit_is_never_shown_as_profit_when_only_the_books_fail(opened):
+    """2.10.0: new daily values next to older entries turned a $5,000 deposit into +$5,000 of gain."""
+    desk, demo = opened()
+    desk.show_page("Performance")
+    shown = [value.text() for _cell, _name, value in desk.pages["Performance"].cells]
+    whole = desk.api._transport
+
+    def books_down(method, url, *rest):
+        status, body = whole(method, url, *rest)
+        if "entries" in url:
+            return 503, b"{}"
+        if "series" in url:
+            answer = json.loads(body)
+            stamp = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+            answer["points"].append([stamp, answer["points"][-1][1] + 5000])
+            body = json.dumps(answer).encode()
+        return status, body
+
+    desk.api._transport = books_down
+    shot = desk.read()
+    assert shot["ok"] and shot["books_failed"]  # so the next refresh asks again instead of waiting for its turn
+    desk.render_snapshot(shot)
+    assert [value.text() for _cell, _name, value in desk.pages["Performance"].cells] == shown
+    assert desk.series[0][-1][1] > desk.books[0][-1][1] + 4000  # the Overview chart does show the new value
+
+
+def test_books_that_fail_at_first_are_not_called_old(opened):
+    desk, demo = opened()
+    desk.entries, desk.no_books, desk.books = None, "", ([], [])
+    whole = desk.api._transport
+    desk.api._transport = lambda method, url, *rest: (503, b"{}") if "entries" in url else whole(method, url, *rest)
+    desk.render_snapshot(desk.read())
+    desk.show_page("Performance")
+    words = desk.pages["Performance"].words.text()
+    assert "older" not in words and "tries again" in words
+    desk.api._transport = whole
+    desk.render_snapshot(desk.read())
+    assert desk.entries and "tries again" not in desk.pages["Performance"].words.text()
 
 
 @pytest.mark.parametrize("width,height,percent", [(760, 520, 100), (1366, 768, 150), (1180, 760, 100), (3440, 1440, 100)])

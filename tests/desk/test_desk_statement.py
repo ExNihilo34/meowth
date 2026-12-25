@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from meowth.desk import app as desk_app
 from meowth.desk import statement
@@ -73,3 +73,13 @@ def test_the_window_shows_it_and_saves_a_pdf(opened, tmp_path):
 def test_a_long_statement_runs_over_pages(qt):
     rows = "".join(f"<p>line {n}</p>" for n in range(200))
     assert desk_app.pdf("t", rows).count(b"/Type /Page\n") >= 3
+
+
+def test_a_month_the_books_no_longer_reach_gets_no_made_up_figures():
+    start = datetime(2025, 1, 2, tzinfo=timezone.utc)
+    equity = [[(start + timedelta(days=n)).isoformat(), 1000.0 + (5000 if n >= 20 else 0)] for n in range(200)]
+    fills = [{"ts": (start + timedelta(days=60, minutes=n)).isoformat(), "kind": "fill", "id": str(n), "side": "buy", "symbol": "A",
+              "amount_usd": 1, "quantity": 1, "price": 1} for n in range(5000)]
+    made = statement.make("2025-01", equity, equity, fills, "live", date(2025, 8, 1))
+    assert not made.money and not made.trades and "no longer reach back" in made.lead
+    assert statement.make("2025-06", equity, equity, fills, "live", date(2025, 8, 1)).money

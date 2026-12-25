@@ -67,9 +67,16 @@ def save(home: str | Path, record: dict[str, dict]) -> None:
     atomic_write_json(target, record)
 
 
-def symbols(home: str | Path) -> tuple[str, ...]:
-    """The adopted off-list symbols, sorted."""
-    return tuple(sorted(load(home)["adopted"]))
+def symbols(home: str | Path, sure: bool = False) -> tuple[str, ...]:
+    """The adopted off-list symbols, sorted. `sure`: a file Windows refuses to open raises OSError, it is not "none"."""
+    return tuple(sorted(load(home, to_change=sure)["adopted"]))
+
+
+def forget(home: str | Path, symbol: str) -> None:
+    """Take back a record_adopted whose shares could not be booked after all."""
+    record = load(home, to_change=True)
+    if record["adopted"].pop(symbol, None) is not None:
+        save(home, record)
 
 
 def record_adopted(home: str | Path, symbol: str, quantity: float, price: float, ts: str) -> None:

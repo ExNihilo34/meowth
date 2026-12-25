@@ -227,14 +227,20 @@ def record_rebalance_runtime(paths: HomePaths, seconds: float) -> None:
     append_fleet_metric(paths, "rebalance_runtime_s", round(max(seconds, 0.0), 3))
 
 
+UNFINISHED_TEXT = ("Meowth took the request and is still working on it. Do not ask again: look at Activity in a minute "
+                   "to see what was done.")
+
+
 def hand_over(
     paths: Any, command: str, symbol: str | None, wait_seconds: float = REQUEST_WAIT_SECONDS, **details: Any
 ) -> dict | None:
     """Leave an owner command for the running process and wait for its answer.
 
-    Returns the answer, or None when the running process did not answer in time (the request is
-    then withdrawn so it cannot be carried out later by surprise).
+    Returns the answer, or None when the running process did not take the request in time (it is then withdrawn, so
+    it cannot be carried out later by surprise). 2.10.0: a request that WAS taken but is not finished gives
+    ok = False, unfinished = True and says so: it may still be carried out, so it must not be asked for again.
     """
+    withdrawn = False
     request_id = uuid.uuid4().hex
     paths.requests.mkdir(parents=True, exist_ok=True)
     request = paths.requests / f"{request_id}.json"
@@ -254,12 +260,23 @@ def hand_over(
                     log.info("The answer file %s could not be removed yet", answer.name)
                 return result
             time.sleep(0.2)
-        return None
-    finally:  # also on Ctrl+C: a request nobody waits for is never left behind
         try:
             request.unlink()
-        except OSError:
-            pass  # the running process took it; its answer is in the activity log
+            withdrawn = True
+        except FileNotFoundError:  # taken: one last look, then the truth
+            result = read_json(answer)
+            if isinstance(result, dict):
+                return result
+            return {"ok": False, "unfinished": True, "results": [], "message": UNFINISHED_TEXT}
+        except OSError:  # held for a moment; by its own time limit it is too old to be carried out now
+            pass
+        return None
+    finally:  # also on Ctrl+C: a request nobody waits for is never left behind
+        if not withdrawn:
+            try:
+                request.unlink()
+            except OSError:
+                pass  # the running process took it; its answer is in the activity log
 
 
 class Loop:
