@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.15.1 (run 17): the fourth independent review
+
+- Done: its five findings and the small ones. It found no path to a wrong order.
+- Next: the final review from a clean checkout of this commit.
+
 ## 2.15.0 (run 16): what a fall would cost
 
 - Done: a card on Holdings (`model.falls`); the smallest window grows with the text size; Holdings scrolls.

@@ -104,24 +104,23 @@ def note_pending(home: str | Path, symbol: str, ts: str) -> str:
     """Remember when extra shares of `symbol` without a usable price were first seen; returns that time."""
     try:
         record = load(home, to_change=True)
+        first = record["pending"].get(symbol)
+        if not isinstance(first, str):
+            record["pending"][symbol] = first = ts
+            save(home, record)
     except OSError as exc:  # noted at the next check instead
-        log.warning("%s cannot be read right now (%s)", FILE_NAME, exc)
+        log.warning("%s cannot be used right now (%s)", FILE_NAME, exc)
         return ts
-    first = record["pending"].get(symbol)
-    if not isinstance(first, str):
-        record["pending"][symbol] = first = ts
-        save(home, record)
     return first
 
 
 def clear_pending(home: str | Path, symbol: str) -> None:
     try:
         record = load(home, to_change=True)
+        if record["pending"].pop(symbol, None) is not None:
+            save(home, record)
     except OSError as exc:  # an old "pending" line is harmless once the shares are in the books
-        log.warning("%s cannot be read right now (%s)", FILE_NAME, exc)
-        return
-    if record["pending"].pop(symbol, None) is not None:
-        save(home, record)
+        log.warning("%s cannot be used right now (%s)", FILE_NAME, exc)
 
 
 def in_grace(home: str | Path, symbol: str, moment: datetime) -> bool:

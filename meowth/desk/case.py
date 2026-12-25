@@ -34,11 +34,14 @@ _HIDE = (
     (re.compile(r"-?\$\s?-?[\d,]*\.?\d+"), "$<hidden>"),
     (re.compile(r"(?i)[-+]?\d[\d,]*(?:\.\d+)?(\s?(?:usd|dollars?|shares?)\b)"), r"<hidden>\1"),
     (re.compile(r"(?i)(\b(?:usd|shares of [a-z.]{1,6}:?|ledger has|robinhood reports)\s)[-+]?\d[\d,]*(?:\.\d+)?"), r"\1<hidden>"),
+    (re.compile(r"[€£]\s?-?\d[\d,]*(?:\.\d+)?"), "<hidden>"),
+    (re.compile(r"(?i)((?:_usd|\bcash|\bequity|\bbalance)[\"']?\s?[:=]\s?)-?\d[\d,]*(?:\.\d+)?"), r"\1<hidden>"),
+    (re.compile(r"(?i)\b(bearer)\s+[^\s\"',;]+"), r"\1 <hidden>"),
     (re.compile(r"\bsk-[\w-]+"), "<hidden>"),
     (re.compile(r"(?i)\b(password|passwd|passcode|client_secret)\b(\W{1,4})[^\s\"',;]+"), r"\1\2<hidden>"),
-    (re.compile(r"(?i)(\bcode\b(?:\W{1,3}|\s+is\s+))(?=[a-z-]*\d)[a-z0-9-]{5,}"), r"\1<hidden>"),
-    (re.compile(r"((?i:\bcode)\W{1,3})[A-Z]{6,}\b"), r"\1<hidden>"),
-    (re.compile(r"(?i)(\baccount\W{1,3})(?=[a-z]*\d)[a-z0-9]{5,}"), r"\1<hidden>"),
+    (re.compile(r"(?i)(?<!error )(?<!exit )(?<!status )(\bcode\b(?:\s+is\s+|\W{1,3}))(?=[a-z-]*\d)[a-z0-9-]{5,}"), r"\1<hidden>"),
+    (re.compile(r"((?i:\bcode)\W{1,3})(?!E[A-Z]+\b)[A-Z]{6,}\b"), r"\1<hidden>"),
+    (re.compile(r"(?i)(\baccount(?:[ _](?:number|no|id))?(?:\s+is\s+|\W{1,3}))(?=[a-z]*\d)[a-z0-9]{5,}"), r"\1<hidden>"),
     (re.compile(r"\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b"), "<hidden>"),
     (re.compile(r"\d{7,}"), "<hidden>"),
 )
@@ -47,7 +50,7 @@ _HIDE = (
 def clean(text: str) -> str:
     """The text without keys, sign-in codes, e-mail addresses, account numbers, amounts of money and the user's name."""
     if len(text) > READ:  # cut between words: half a key would not be known as one
-        text = text[:READ].rsplit(None, 1)[0]
+        text = (text[:READ].rsplit(None, 1) or [""])[0]
     for pattern, instead in _HIDE:
         text = pattern.sub(instead, text)
     try:

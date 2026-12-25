@@ -267,6 +267,10 @@ def hand_over(
             for _again in range(5):  # 2.14.0: a request that came too late is answered at once; give that a moment
                 result = read_json(answer)
                 if isinstance(result, dict):
+                    try:
+                        answer.unlink(missing_ok=True)
+                    except OSError:
+                        log.info("The answer file %s could not be removed yet", answer.name)
                     return result
                 time.sleep(0.2)
             return {"ok": False, "unfinished": True, "results": [], "message": UNFINISHED_TEXT}
@@ -718,7 +722,7 @@ class Loop:
                     "request", "A command-line request was ignored: it was unreadable, too old or dated in the future",
                     ts=now.isoformat(),
                 )
-                if age is not None and limit < age <= limit + 5:  # 2.14.0: the asker may still be looking: say it was not done
+                if age is not None and age > limit:  # 2.14.0: the asker may still be looking: say it was not done
                     late = {"ok": False, "results": [], "message": "Meowth was busy and saw the request too late, so nothing was done. "
                             "Ask again in a minute."}
                     try:

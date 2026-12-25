@@ -579,6 +579,10 @@ class Engine:
             if self._adopt_transfers(held, reported, moment):  # 1.9.1
                 held = {symbol: item["quantity"] for symbol, item in self.ledger.positions().items()}
 
+        if open_orders:  # 2.15.1: nothing is taken in meanwhile, so the hour of the waiting ones starts again after it
+            self._note_waits = dict.fromkeys(self._note_waits, moment)
+        self._note_waits = {s: since for s, since in self._note_waits.items() if reported.get(s, 0.0) > held.get(s, 0.0)}
+
         def differs(symbol: str) -> bool:
             ours, theirs = held.get(symbol, 0.0), reported.get(symbol, 0.0)
             return abs(ours - theirs) > max(_SHARE_TOLERANCE, 0.001 * max(ours, theirs))
@@ -627,7 +631,7 @@ class Engine:
 
     def _repair_adopted_notes(self) -> None:
         """2.14.0: holdings the books call taken in from off the list get their note back when the file lost it."""
-        missing = {s: d for s, d in adopted_file.in_books(self.ledger).items() if s not in self.owner_cfg().allowlist}
+        missing = adopted_file.in_books(self.ledger)  # also those on the loaded list: they may be there because of the note
         if not missing:
             return
         try:
@@ -698,10 +702,7 @@ class Engine:
             text = f"{extra:.6f} shares of {symbol} (about {extra * price:.2f} USD) that were moved into the account"
             if off_list:
                 text += " (not on the list in config.toml: judged like a young fund from the next start)"
-            try:
-                adopted_file.clear_pending(self.home, symbol)
-            except OSError as exc:
-                log.warning("%s still lists %s as waiting: %s", adopted_file.FILE_NAME, symbol, exc)
+            adopted_file.clear_pending(self.home, symbol)
             self.ledger.log(
                 "transfer", f"Taken into Meowth's books: {text}",
                 {"symbol": symbol, "quantity": extra, "price": price, "external_id": ref, "off_list": off_list},

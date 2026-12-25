@@ -19,14 +19,15 @@ LONG = "Zx9" * 12
     ("buy of NIO costs 12340.00 USD, more than", "12340"), ("the cash available (5,000.00 USD)", "5,000"), ("about 75.5 dollars", "75.5"),
     ("ledger has 3.1234 shares, Robinhood reports 5.4321", "3.1234"), ("ledger has 3.1234 shares, Robinhood reports 5.4321", "5.4321"),
     ("sign-in code: 483920", "483920"), ("authorization code ABCDEFGHIJKL", "ABCDEFGHIJKL"), ("account 5QR12345", "5QR12345"),
-    ("sk-ant-api03-abcDEF", "api03"), ("password hunter", "hunter"), ("client_secret 'abcd'", "abcd"), ("call 415-555-0134", "555-0134"), ("user 123456789012345678", "123456789012345678"), (f"key {LONG}!", LONG),
+    ("sk-ant-api03-abcDEF", "api03"), ("password hunter", "hunter"), ("account_number: 5QR12345", "5QR12345"), ("account number is 5QR12345", "5QR12345"),
+    ("Bearer abc.def.ghi", "abc.def"), ("equity_usd: 1234.56", "1234"), ("Cash: 1234.56", "1234"), ("paid €1234.56", "1234"), ("client_secret 'abcd'", "abcd"), ("call 415-555-0134", "555-0134"), ("user 123456789012345678", "123456789012345678"), (f"key {LONG}!", LONG),
 ])
 def test_private_parts_are_taken_out(text, private):
     assert private in text and private not in case.clean(text) and "<" in case.clean(text)
 
 
 @pytest.mark.parametrize("text", [
-    "The program ended with exit code 3", "HTTP status code 404", "The account is not ready", "Robinhood check: 2 of 3", "ConnectionRefusedError: [WinError 10061] refused", "SPY: 12 of 15 months are there",
+    "The program ended with exit code 3", "HTTP status code 404", "error code: 10061", "exit code 12345", "code=ETIMEDOUT", "The account is not ready", "Robinhood check: 2 of 3", "ConnectionRefusedError: [WinError 10061] refused", "SPY: 12 of 15 months are there",
     r"C:\AI Agent\Meowth\Meowth_v2.9.0\meowth\runner.py line 675", "meowth.fleet_allocation_settings: 2026-12-24 19:35:42",
 ])
 def test_useful_parts_stay(text):
@@ -92,6 +93,6 @@ def test_a_very_long_line_is_quick_and_keeps_its_secret(tmp_path):
     import time
 
     start = time.perf_counter()
-    for text in ("a-" * 50_000, "x" * 100_000, ("word " * 175) + "token: " + "Qq7" * 200):
+    for text in (" " * 5_000, "a-" * 50_000, "x" * 100_000, ("word " * 175) + "token: " + "Qq7" * 200):
         assert "Qq7Qq7" not in case.clean(text)
     assert time.perf_counter() - start < 3

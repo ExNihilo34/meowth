@@ -280,7 +280,8 @@ goto end
 :notputback
 echo [%date% %time%] FAILED: CURRENT could not be written back to %OLD% >> "%LOG%"
 echo The update did not work, and the file CURRENT could not be changed back to %OLD%.
-echo NEXT: close programs that may hold %HOME_DIR%\CURRENT, then run Rollback_Meowth.bat. Tell Claude.
+echo Meowth may be off now. NEXT: close programs that may hold %HOME_DIR%\CURRENT, run Rollback_Meowth.bat,
+echo and then start_meowth.bat in %HOME_DIR%. Tell Claude.
 goto end
 
 :putbackstuck
