@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.8.0 (run 9): a busy file is not an empty file
+
+- Done: the saved sign-in, the adopted symbols and all small status files survive a read Windows refuses for a moment.
+- Tested: refused once and refused for good, for each of these files.
+
 ## 2.7.0 (run 8): the monthly statement
 
 - Done: Reports > Monthly statement: one month on one page, saved as a PDF on request.

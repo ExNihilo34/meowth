@@ -41,7 +41,9 @@ from .engine import BENCHMARK_SYMBOL
 from .ledger import Ledger
 from .persona import money as persona_money
 from .strategy import CASH
-from .util import atomic_write_json, external_actions_blocked, load_env_file, money, parse_ts, read_json, setting, utc_now
+from .util import (
+    atomic_write_json, external_actions_blocked, load_env_file, money, parse_ts, read_json, read_text_with_retry, setting, utc_now,
+)
 
 log = logging.getLogger(__name__)
 
@@ -426,7 +428,7 @@ def cmd_open(args: argparse.Namespace) -> int:
         return EXIT_ERROR
     info = read_json(paths.dashboard_info)
     try:
-        token = paths.dashboard_token.read_text(encoding="utf-8").strip()
+        token = read_text_with_retry(paths.dashboard_token).strip()
     except OSError:
         token = ""
     if not isinstance(info, dict) or not isinstance(info.get("port"), int) or not token:

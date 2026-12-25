@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from .util import atomic_write_json, parse_ts
+from .util import atomic_write_json, parse_ts, read_text_with_retry
 
 log = logging.getLogger(__name__)
 
@@ -38,14 +38,20 @@ def path(home: str | Path) -> Path:
     return Path(home) / "data" / FILE_NAME
 
 
-def load(home: str | Path) -> dict[str, dict]:
-    """The file's contents; an empty record when it is missing or cannot be read (never raises)."""
+def load(home: str | Path, to_change: bool = False) -> dict[str, dict]:
+    """The file's contents; an empty record when it is missing or damaged.
+
+    A file Windows refuses to open also reads as empty, except `to_change`: then the OSError is raised (2.8.0),
+    because saving an empty record would erase every adopted symbol.
+    """
     record: dict[str, dict] = {"adopted": {}, "pending": {}}
     try:
-        raw = json.loads(path(home).read_text(encoding="utf-8"))
+        raw = json.loads(read_text_with_retry(path(home)))
     except FileNotFoundError:
         return record
     except (OSError, ValueError) as exc:
+        if to_change and isinstance(exc, OSError):
+            raise
         log.warning("%s could not be read (%s); treated as empty", FILE_NAME, exc)
         return record
     if isinstance(raw, dict):
@@ -67,7 +73,7 @@ def symbols(home: str | Path) -> tuple[str, ...]:
 
 
 def record_adopted(home: str | Path, symbol: str, quantity: float, price: float, ts: str) -> None:
-    record = load(home)
+    record = load(home, to_change=True)
     record["pending"].pop(symbol, None)
     entry = record["adopted"].setdefault(symbol, {"ts": ts})
     entry.update({"quantity": float(quantity), "price": float(price)})
@@ -76,7 +82,11 @@ def record_adopted(home: str | Path, symbol: str, quantity: float, price: float,
 
 def note_pending(home: str | Path, symbol: str, ts: str) -> str:
     """Remember when extra shares of `symbol` without a usable price were first seen; returns that time."""
-    record = load(home)
+    try:
+        record = load(home, to_change=True)
+    except OSError as exc:  # noted at the next check instead
+        log.warning("%s cannot be read right now (%s)", FILE_NAME, exc)
+        return ts
     first = record["pending"].get(symbol)
     if not isinstance(first, str):
         record["pending"][symbol] = first = ts
@@ -85,7 +95,11 @@ def note_pending(home: str | Path, symbol: str, ts: str) -> str:
 
 
 def clear_pending(home: str | Path, symbol: str) -> None:
-    record = load(home)
+    try:
+        record = load(home, to_change=True)
+    except OSError as exc:  # an old "pending" line is harmless once the shares are in the books
+        log.warning("%s cannot be read right now (%s)", FILE_NAME, exc)
+        return
     if record["pending"].pop(symbol, None) is not None:
         save(home, record)
 

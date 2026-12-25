@@ -182,9 +182,12 @@ def atomic_write_json(path: Path, payload: Any) -> None:
 
 
 def read_json(path: Path, default: Any = None) -> Any:
-    """Read a JSON file; a missing, unreadable, non-UTF-8 or non-JSON file gives `default`."""
+    """Read a JSON file; a missing, unreadable, non-UTF-8 or non-JSON file gives `default`.
+
+    2.8.0: a read Windows refuses for a moment (the file is just being replaced) is tried again, not taken for "empty".
+    """
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8"))
+        return json.loads(read_bytes_with_retry(path).decode("utf-8"))
     except (OSError, ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
         return default
 

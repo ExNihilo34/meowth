@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
+
+from .util import read_text_with_retry, replace_with_retry
 
 log = logging.getLogger(__name__)
 
@@ -39,7 +40,7 @@ def login_expiry(data_dir: Path) -> datetime | None:
     moment it gets the answer, so the file's last-change time plus `expires_in` is the expiry."""
     path = Path(data_dir) / AUTH_FILE
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_text_with_retry(path))
         saved = path.stat().st_mtime
     except (OSError, ValueError):
         return None
@@ -61,7 +62,7 @@ def forget_login(data_dir: Path) -> bool:
     to sign in again. True when tokens were removed. The caller backs the file up first."""
     path = Path(data_dir) / AUTH_FILE
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_text_with_retry(path))
     except (OSError, ValueError):
         return False
     if not isinstance(data, dict) or "tokens" not in data:
@@ -69,7 +70,7 @@ def forget_login(data_dir: Path) -> bool:
     data.pop("tokens")
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(data), encoding="utf-8")
-    os.replace(tmp, path)
+    replace_with_retry(tmp, path)
     return True
 
 
@@ -93,7 +94,7 @@ class LoginReminder:
 
     def _state(self) -> dict:
         try:
-            data = json.loads((self.data_dir / STATE_FILE).read_text(encoding="utf-8"))
+            data = json.loads(read_text_with_retry(self.data_dir / STATE_FILE))
         except (OSError, ValueError):
             return {}
         return data if isinstance(data, dict) else {}
@@ -102,7 +103,7 @@ class LoginReminder:
         path = self.data_dir / STATE_FILE
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(json.dumps(state), encoding="utf-8")
-        os.replace(tmp, path)
+        replace_with_retry(tmp, path)
 
     def check(self, now: datetime) -> None:
         mono = self.clock_mono()

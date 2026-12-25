@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import __version__, newsdesk
-from .util import money, parse_ts, read_json
+from .util import money, parse_ts, read_json, read_text_with_retry
 
 log = logging.getLogger(__name__)
 
@@ -95,7 +95,7 @@ class Api:
         """
         info = read_json(self.home / "data" / "dashboard.json")
         try:
-            token = (self.home / "data" / "dashboard.token").read_text(encoding="utf-8").strip()
+            token = read_text_with_retry(self.home / "data" / "dashboard.token").strip()
         except OSError:
             return None
         port = info.get("port") if isinstance(info, dict) else None

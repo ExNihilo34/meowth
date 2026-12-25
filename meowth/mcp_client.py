@@ -31,7 +31,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
 from .broker import ALLOWED_TOOLS
-from .util import external_actions_blocked
+from .util import external_actions_blocked, read_text_with_retry, replace_with_retry
 
 log = logging.getLogger(__name__)
 
@@ -78,13 +78,18 @@ class _FileTokenStorage:
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
+        self._known: dict = {}  # 2.8.0: the last contents read or written, for when Windows refuses the file
 
     def _read(self) -> dict:
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            data = json.loads(read_text_with_retry(self.path))
+        except (FileNotFoundError, ValueError):
             return {}
-        return data if isinstance(data, dict) else {}
+        except OSError:  # refused, not empty: never let a new token erase the registration next to it, or the reverse
+            return dict(self._known)
+        data = data if isinstance(data, dict) else {}
+        self._known = dict(data)
+        return data
 
     def _write(self, key: str, value: Any) -> None:
         data = self._read()
@@ -92,7 +97,8 @@ class _FileTokenStorage:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(json.dumps(data), encoding="utf-8")
-        os.replace(tmp, self.path)
+        replace_with_retry(tmp, self.path)
+        self._known = dict(data)
         from .app import restrict_to_owner  # this file holds the Robinhood sign-in: current user only
 
         restrict_to_owner(self.path)
