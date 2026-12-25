@@ -1,6 +1,6 @@
 """Meowth: a rules-based index-fund trading agent with hard limits enforced in code."""
 
-__version__ = "2.14.0"
+__version__ = "2.15.0"
 
 from . import cli as _cli  # noqa: E402  (needs __version__ defined first)
 

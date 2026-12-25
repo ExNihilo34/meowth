@@ -334,6 +334,22 @@ def holdings(state: dict) -> list[tuple[Cell, ...]]:
     return sorted(rows, key=lambda row: -row[4][1])
 
 
+CRISIS = 0.51  # the S&P 500 from October 2007 to February 2009, month-end closes with dividends
+
+
+def falls(state: dict) -> list[tuple[str, str, str]]:
+    """[(what happens, what it costs, what the account would be worth)]: plain arithmetic on what is held now."""
+    rows, total = holdings(state), _num(state.get("equity_usd"))
+    worth = sum(row[4][1] for row in rows)
+    if not rows or worth <= 0 or total <= 0:
+        return []
+    top, value = rows[0][0][0], rows[0][4][1]
+    cases = [("Everything held falls 10%", 0.10 * worth), ("Everything held falls 20%", 0.20 * worth),
+             (f"Everything held falls {CRISIS:.0%}, like the S&P 500 in 2007 to 2009", CRISIS * worth),
+             (f"Only {top}, the largest, loses half", 0.5 * value)]
+    return [(what, f"{signed(-loss)}  ({-loss / total:+.1%})", money(total - loss)) for what, loss in cases]
+
+
 ACTIVITY_COLUMNS = ("When", "Kind", "What happened")
 KIND_WORDS = {
     "order": "Order", "fill": "Filled", "approval": "Approval", "error": "Problem", "stop": "Paused", "resume": "Resumed",

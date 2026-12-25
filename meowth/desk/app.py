@@ -96,7 +96,6 @@ class Desk(QMainWindow):
         self._keys()
         self._text_size(self.prefs["text_size"], keep=False)
         self.resize(1180, 760)
-        self.setMinimumSize(760, 520)
         if self.prefs["geometry"]:
             self.restoreGeometry(QByteArray.fromBase64(self.prefs["geometry"].encode("ascii", "ignore")))
         self.show_page(self.prefs["page"])
@@ -207,6 +206,8 @@ class Desk(QMainWindow):
         self.scale = percent / 100
         QApplication.instance().setStyleSheet(theme.style_sheet(self.scale))
         self.rail.setFixedWidth(int(196 * self.scale))
+        room = (self.screen() or QApplication.primaryScreen()).availableGeometry()  # larger text needs a larger window
+        self.setMinimumSize(max(760, min(int(760 * self.scale), room.width())), max(520, min(int(520 * self.scale), room.height() - 40)))
         for page in self.pages.values():
             page.scale_to(self.scale)
         if keep:

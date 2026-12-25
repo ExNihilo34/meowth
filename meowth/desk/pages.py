@@ -350,23 +350,41 @@ class Holdings(Page):
         self.table.sort_by(min(column, len(model.HOLDINGS_COLUMNS) - 1), bool(down))
         self.table.horizontalHeader().sortIndicatorChanged.connect(
             lambda at, order: self.desk.remember(holdings_sort=[at, int(order == Qt.SortOrder.DescendingOrder)]))
-        self.box.addWidget(self.table, 3)
+        inner = QWidget()
+        body = QVBoxLayout(inner)
+        body.setContentsMargins(0, 0, SPACE // 2, 0)
+        body.setSpacing(2 * SPACE)
+        self.table.setMinimumHeight(200)
+        body.addWidget(self.table, 3)
+        self.box.addWidget(scrolled(inner), 1)
+        self.fall_card, box = card()
+        box.addWidget(label("What a fall would cost", "strong"))
+        box.addWidget(label("Meowth does not sell because prices fall: its rule looks at the holdings again at the next rebalance. Funds "
+                            "that move two or three times their index can lose more than the market does.", "muted", wrap=True))
+        self.fall_grid = QGridLayout()
+        self.fall_grid.setHorizontalSpacing(3 * SPACE)
+        self.fall_grid.setVerticalSpacing(SPACE)
+        self.fall_grid.setColumnStretch(0, 1)
+        box.addLayout(self.fall_grid)
+        self.fall_card.hide()
+        body.addWidget(self.fall_card)
         self.story_card, box = card()
         self.story = label("", "strong", wrap=True, select=True)
         box.addWidget(self.story)
         self.trades = Table("Trades of this holding", record.TRADE_COLUMNS, (210, 90, 90, 110, 110, 120, 120), 0, right=(3, 4, 5, 6),
                             toned=(6,), key=(0, 1, 2, 3))
         self.trades.sort_by(0, True)
-        self.trades.setMinimumHeight(110)
+        self.trades.setMinimumHeight(150)
         box.addWidget(self.trades)
         self.story_card.hide()
-        self.box.addWidget(self.story_card, 2)
+        body.addWidget(self.story_card, 2)
         self.table.chosen.connect(lambda _row: self._tell_story())
 
     def _tell_story(self) -> None:
         """The chosen holding's own trades, under the table."""
         row, entries = self.table.current_row(), self.desk.entries
         self.story_card.setVisible(row is not None)
+        self.fall_card.setVisible(row is None and self.fall_grid.count() > 0)
         if row is None:
             return
         symbol = row[0][0]
@@ -396,6 +414,15 @@ class Holdings(Page):
         if snapshot.get("state"):
             self.table.fill(model.holdings(snapshot["state"]))
             self._count()
+            told = model.falls(snapshot["state"])
+            if self.changed("falls", told):
+                clear(self.fall_grid)
+                for number, (what, loss, left) in enumerate([("", "Loss", "Account then"), *told] if told else []):
+                    for column, text in enumerate((what, loss, left)):
+                        shown = label(text, "small" if number == 0 else "muted" if column == 0 else "strong", wrap=column == 0)
+                        if column:
+                            shown.setAlignment(Qt.AlignmentFlag.AlignRight)
+                        self.fall_grid.addWidget(shown, number, column)
             self._tell_story()
 
 

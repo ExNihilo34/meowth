@@ -157,3 +157,20 @@ def test_an_approval_says_where_it_starts_and_ends():
     assert "You hold none yet; this month's target is $30.00." in detail(current_usd=0, target_usd=30.0)
     assert "target is none, so all of it would go." in detail(current_usd=20.0, target_usd=0.0)
     assert "You hold" not in detail() and "You hold" not in detail(current_usd=True, target_usd="x")
+
+
+def test_what_a_fall_would_cost_is_plain_arithmetic():
+    state = {"equity_usd": 1000.0, "positions": {"AAA": {"quantity": 2, "cost_basis_usd": 100, "avg_cost": 50}, "BBB": {"quantity": 1, "cost_basis_usd": 300, "avg_cost": 300}},
+             "prices": {"AAA": 100.0, "BBB": 600.0}}
+    rows = model.falls(state)
+    assert rows[0] == ("Everything held falls 10%", "-$80.00  (-8.0%)", "$920.00") and rows[1][2] == "$840.00"  # 800 held, 200 in cash
+    assert rows[3] == ("Only BBB, the largest, loses half", "-$300.00  (-30.0%)", "$700.00")
+    for nothing in ({}, {"equity_usd": 100.0, "positions": {}}, {"equity_usd": 0.0, "positions": state["positions"]}):
+        assert model.falls(nothing) == []
+
+
+def test_the_crisis_figure_is_the_one_in_the_history_that_ships():
+    from meowth.desk import history, record
+
+    drop, top, bottom = record.worst_drop(history.growth(history.replay(0.0).market))
+    assert abs(-drop - model.CRISIS) < 0.005 and (top.year, bottom.year) == (2007, 2009)

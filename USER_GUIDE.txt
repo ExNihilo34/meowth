@@ -466,6 +466,8 @@ says whether everything is all right or what needs you:
   Holdings    Each fund Meowth holds, its price, value and gain. Click a
               column to sort; type to find one; save it for Excel. Choose a
               row to see its own trades.
+              Under the list: what a fall in prices would cost. Click a
+              holding to see its trades there instead.
   Plan        What a rebalance would do right now and why. It only asks;
               nothing is ever sent from there.
               Press Ranking there to see how every candidate scored and why

@@ -473,3 +473,26 @@ def test_the_time_of_an_older_entry_fits_its_column(opened):
     table = desk.pages["Activity"].table
     longest = "Wed Dec 30, 12:58 PM"
     assert table.fontMetrics().horizontalAdvance(longest) + 24 <= table.columnWidth(0)
+
+
+def test_holdings_show_what_a_fall_costs_until_one_is_chosen(opened):
+    desk, demo = opened()
+    desk.show_page("Holdings")
+    page = desk.pages["Holdings"]
+    assert page.fall_card.isVisible() and not page.story_card.isVisible() and page.fall_grid.count() == 15
+    page.table.selectRow(0)
+    assert page.story_card.isVisible() and not page.fall_card.isVisible()
+    demo.engine.held.clear()
+    page.table.clearSelection()
+    desk.render_snapshot(desk.read())
+    assert not page.fall_card.isVisible() and not page.story_card.isVisible()
+
+
+def test_larger_text_gets_a_larger_smallest_window(opened):
+    desk, _demo = opened()
+    assert (desk.minimumWidth(), desk.minimumHeight()) == (760, 520)
+    desk._text_size(150)
+    room = desk.screen().availableGeometry()
+    assert desk.minimumWidth() == min(1140, max(760, room.width())) and 520 < desk.minimumHeight() <= max(520, room.height())
+    desk._text_size(100)
+    assert (desk.minimumWidth(), desk.minimumHeight()) == (760, 520)
