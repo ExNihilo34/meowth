@@ -2,6 +2,12 @@
 
 Latest checkpoint first.
 
+## 2.14.0 (run 15): the third independent review
+
+- Done: all 8 findings. `adopted.in_books` makes the books the second witness for moved-in shares.
+- Tested: missing, empty, cut and zeroed notes file; a file that cannot be written; late requests; private text in the report.
+- Known and older: if a moved-in share's fill were refused after its deposit was booked, the next check completes it.
+
 ## 2.13.0 (run 14): the rule with other settings
 
 - Done: Performance > Long history replays the rule with 20 settings on a worker thread, split into an earlier and a later half.

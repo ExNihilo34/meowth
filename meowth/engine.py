@@ -22,7 +22,7 @@ import os
 import threading
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
@@ -171,6 +171,7 @@ class Engine:
         self._trade_lock = threading.RLock()  # one trading action at a time (loop thread, dashboard thread)
         self._broker_quantities: dict[str, float] | None = None
         self._books_unverified: str | None = None
+        self._note_waits: dict[str, datetime] = {}  # 2.14.0: moved-in shares whose note could not be written, since when
         self._books_issues: list[str] | None = None  # what the last check_books returned
         self._flagged: set[str] = set()  # open orders the last check_books raised needs-attention for
         self._logged_lines: dict[str, str] = {}
@@ -574,6 +575,7 @@ class Engine:
         open_orders = self.ledger.open_orders()
         in_flight = {order["data"].get("symbol") for order in open_orders}
         if not open_orders and getattr(self.owner_cfg(), "adopt_transfers", False):
+            self._repair_adopted_notes()
             if self._adopt_transfers(held, reported, moment):  # 1.9.1
                 held = {symbol: item["quantity"] for symbol, item in self.ledger.positions().items()}
 
@@ -589,6 +591,13 @@ class Engine:
                 and adopted_file.in_grace(self.home, symbol, moment)
             ):
                 continue  # 1.9.8: moved-in shares still waiting for a price: not a difference for GRACE_DAYS
+            waiting = self._note_waits.get(symbol)
+            if waiting is not None and reported.get(symbol, 0.0) > held.get(symbol, 0.0):
+                if moment - waiting < timedelta(hours=1):
+                    continue  # 2.14.0: their note could not be written just now: tried again at the next check
+                issues.append(f"{symbol}: shares were moved in, but {adopted_file.FILE_NAME} in the data folder cannot be written, "
+                              "so they are not in Meowth's books yet")
+                continue
             if symbol not in in_flight and differs(symbol):  # a fund with an open order is "not yet known"
                 issues.append(
                     f"{symbol}: Meowth's ledger has {held.get(symbol, 0.0):.4f} shares, "
@@ -615,6 +624,21 @@ class Engine:
         self._attention(issues, may_clear=not in_flight, stuck=stuck)
         self._books_issues = issues
         return issues
+
+    def _repair_adopted_notes(self) -> None:
+        """2.14.0: holdings the books call taken in from off the list get their note back when the file lost it."""
+        missing = {s: d for s, d in adopted_file.in_books(self.ledger).items() if s not in self.owner_cfg().allowlist}
+        if not missing:
+            return
+        try:
+            known = adopted_file.symbols(self.home, sure=True)
+            for symbol, data in missing.items():
+                if symbol not in known:
+                    adopted_file.record_adopted(self.home, symbol, float(data.get("quantity") or 0.0),
+                                                float(data.get("price") or 0.0), str(data.get("ts")))
+                    log.warning("%s had lost %s; the note was written again from the books", adopted_file.FILE_NAME, symbol)
+        except (OSError, TypeError, ValueError) as exc:
+            log.warning("%s cannot be repaired right now: %s", adopted_file.FILE_NAME, exc)
 
     def _adopt_transfers(self, held: dict[str, float], reported: dict[str, float], moment: Any) -> list[str]:
         """1.9.1: take shares the owner moved into the account into the books (adopt_transfers = true).
@@ -652,7 +676,9 @@ class Engine:
                 except OSError as exc:
                     log.warning("%s cannot be written right now, so %s is taken in at the next check: %s",
                                 adopted_file.FILE_NAME, symbol, exc)
+                    self._note_waits.setdefault(symbol, moment)
                     continue
+                self._note_waits.pop(symbol, None)
             ref = f"transfer-{symbol}-{stamp[:10]}-{reported[symbol]:.6f}"
             before = self.ledger.cash_usd()
             try:
@@ -672,8 +698,10 @@ class Engine:
             text = f"{extra:.6f} shares of {symbol} (about {extra * price:.2f} USD) that were moved into the account"
             if off_list:
                 text += " (not on the list in config.toml: judged like a young fund from the next start)"
-            else:
+            try:
                 adopted_file.clear_pending(self.home, symbol)
+            except OSError as exc:
+                log.warning("%s still lists %s as waiting: %s", adopted_file.FILE_NAME, symbol, exc)
             self.ledger.log(
                 "transfer", f"Taken into Meowth's books: {text}",
                 {"symbol": symbol, "quantity": extra, "price": price, "external_id": ref, "off_list": off_list},
@@ -772,6 +800,8 @@ class Engine:
                 mine = adopted_file.symbols(self.home, sure=True)
             except OSError as exc:  # 2.10.0: unknown is not "none": planning without them would sell them
                 raise PriceError(f"{adopted_file.FILE_NAME} cannot be read right now ({exc}); no plan is made") from exc
+            # 2.14.0: a damaged or missing file reads as "none"; the books still know which holdings were taken in
+            mine = {*mine, *(s for s in adopted_file.in_books(self.ledger) if s not in self.owner_cfg().allowlist)}
             self._unjudged |= frozenset(s for s in mine if s not in ranked)
         if wide is None:
             momentum = momentum_trend_targets(ranked, self.cfg.top_n, self.cfg.sma_months, short_ok=young)

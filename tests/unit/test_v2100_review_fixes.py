@@ -65,7 +65,7 @@ def test_a_command_that_was_taken_but_is_not_finished_is_not_called_withdrawn(tm
     done = []
 
     def slow(_runtime, command, symbol, _now, **_details):
-        time.sleep(1.2)
+        time.sleep(3.0)
         done.append((command, symbol))
         return {"ok": True, "results": [], "message": "sold"}
 

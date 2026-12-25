@@ -72,6 +72,20 @@ def symbols(home: str | Path, sure: bool = False) -> tuple[str, ...]:
     return tuple(sorted(load(home, to_change=sure)["adopted"]))
 
 
+def in_books(ledger: Any) -> dict[str, dict]:
+    """2.14.0: {symbol: what was logged} for held symbols that the books say were taken in from off the list.
+
+    The books are the second witness: a damaged, emptied or deleted file must not get these shares sold.
+    """
+    held = ledger.positions()
+    found: dict[str, dict] = {}
+    for item in ledger.activity(limit=1000, kind="transfer"):  # newest first
+        data = item.get("data") or {}
+        if data.get("off_list") and data.get("symbol") in held:
+            found.setdefault(str(data["symbol"]), {**data, "ts": item.get("ts")})
+    return found
+
+
 def forget(home: str | Path, symbol: str) -> None:
     """Take back a record_adopted whose shares could not be booked after all."""
     record = load(home, to_change=True)
@@ -80,8 +94,7 @@ def forget(home: str | Path, symbol: str) -> None:
 
 
 def record_adopted(home: str | Path, symbol: str, quantity: float, price: float, ts: str) -> None:
-    record = load(home, to_change=True)
-    record["pending"].pop(symbol, None)
+    record = load(home, to_change=True)  # a "pending" line stays until the shares are booked: clear_pending
     entry = record["adopted"].setdefault(symbol, {"ts": ts})
     entry.update({"quantity": float(quantity), "price": float(price)})
     save(home, record)

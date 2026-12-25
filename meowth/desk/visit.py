@@ -1,11 +1,12 @@
 """What happened since the owner last looked at the window. No Qt.
 
-A look = one refresh while the window is in front, with the account and the books read together. What the account earned
-is its value minus all money ever put in, so a deposit in between is never taken for a gain.
+A look = one refresh while the window is in front. What the account earned is what Meowth itself counts as earned: income
+taken so far plus the gain of what is held, both from the one answer that also gives the value. A deposit is in neither.
 """
 
 from __future__ import annotations
 
+import math
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -18,14 +19,14 @@ NAMES = 6
 
 def look(state: dict, entries: Any, now: datetime) -> dict | None:
     """This moment as a note to compare with later; None when the figures cannot carry a comparison."""
-    value = state.get("equity_usd")
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or not isinstance(entries, list):
+    if not isinstance(entries, list) or state.get("prices_missing"):  # without a quote a holding is counted at its cost
         return None
-    if len(entries) >= record.ENTRIES_KEPT:  # the oldest deposits are not in the answer any more
+    figures = [state.get(key) for key in ("equity_usd", "lifetime_income_usd", "unrealized_pnl_usd")]
+    if any(isinstance(n, bool) or not isinstance(n, (int, float)) or not math.isfinite(n) for n in figures):
         return None
-    put_in = sum(amount for _when, amount in record._flows(entries))
+    value, income, held = figures
     return {"at": now.isoformat(timespec="seconds"), "mode": str(state.get("mode") or ""), "value": round(float(value), 2),
-            "earned": round(float(value) - put_in, 2)}
+            "earned": round(float(income) + float(held), 2)}
 
 
 def readable(note: Any) -> dict | None:

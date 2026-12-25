@@ -20,6 +20,7 @@ from . import model
 TAIL_BYTES = 400_000
 MOST_LINES = 30
 LONGEST = 300
+READ = 900  # of a line, before cleaning: the patterns get slow on very long ones
 SWITCHES = ("HALT", "STOP", "SHUTDOWN", "NEEDS_ATTENTION")
 _LINE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\S* (WARNING|ERROR|CRITICAL|INFO|DEBUG) (\S+): (.*)$")
 _HIDE = (
@@ -31,12 +32,22 @@ _HIDE = (
     (re.compile(r"(?=[\w\-.~+/=%]*\d)[\w\-.~+/=%]{24,}|[\w\-.~+/=%]{40,}"), "<hidden>"),
     (re.compile(r"(?i)(account\D{0,24})\d{3,}"), r"\1<hidden>"),
     (re.compile(r"-?\$\s?-?[\d,]*\.?\d+"), "$<hidden>"),
+    (re.compile(r"(?i)[-+]?\d[\d,]*(?:\.\d+)?(\s?(?:usd|dollars?|shares?)\b)"), r"<hidden>\1"),
+    (re.compile(r"(?i)(\b(?:usd|shares of [a-z.]{1,6}:?|ledger has|robinhood reports)\s)[-+]?\d[\d,]*(?:\.\d+)?"), r"\1<hidden>"),
+    (re.compile(r"\bsk-[\w-]+"), "<hidden>"),
+    (re.compile(r"(?i)\b(password|passwd|passcode|client_secret)\b(\W{1,4})[^\s\"',;]+"), r"\1\2<hidden>"),
+    (re.compile(r"(?i)(\bcode\b(?:\W{1,3}|\s+is\s+))(?=[a-z-]*\d)[a-z0-9-]{5,}"), r"\1<hidden>"),
+    (re.compile(r"((?i:\bcode)\W{1,3})[A-Z]{6,}\b"), r"\1<hidden>"),
+    (re.compile(r"(?i)(\baccount\W{1,3})(?=[a-z]*\d)[a-z0-9]{5,}"), r"\1<hidden>"),
+    (re.compile(r"\(?\b\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b"), "<hidden>"),
     (re.compile(r"\d{7,}"), "<hidden>"),
 )
 
 
 def clean(text: str) -> str:
     """The text without keys, sign-in codes, e-mail addresses, account numbers, amounts of money and the user's name."""
+    if len(text) > READ:  # cut between words: half a key would not be known as one
+        text = text[:READ].rsplit(None, 1)[0]
     for pattern, instead in _HIDE:
         text = pattern.sub(instead, text)
     try:

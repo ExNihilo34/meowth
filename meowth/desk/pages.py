@@ -291,7 +291,7 @@ class Overview(Page):
             tone(value, colour)
         since = self.desk.since
         told = visit.story(since, self.desk.latest, self.desk.entries)
-        if self.changed("since", told):
+        if self.changed("since", (since and since["at"], told)):
             self.since_card.setVisible(bool(told))
             clear(self.since_grid)
             if told:

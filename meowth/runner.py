@@ -264,9 +264,11 @@ def hand_over(
             request.unlink()
             withdrawn = True
         except FileNotFoundError:  # taken: one last look, then the truth
-            result = read_json(answer)
-            if isinstance(result, dict):
-                return result
+            for _again in range(5):  # 2.14.0: a request that came too late is answered at once; give that a moment
+                result = read_json(answer)
+                if isinstance(result, dict):
+                    return result
+                time.sleep(0.2)
             return {"ok": False, "unfinished": True, "results": [], "message": UNFINISHED_TEXT}
         except OSError:  # held for a moment; by its own time limit it is too old to be carried out now
             pass
@@ -716,6 +718,13 @@ class Loop:
                     "request", "A command-line request was ignored: it was unreadable, too old or dated in the future",
                     ts=now.isoformat(),
                 )
+                if age is not None and limit < age <= limit + 5:  # 2.14.0: the asker may still be looking: say it was not done
+                    late = {"ok": False, "results": [], "message": "Meowth was busy and saw the request too late, so nothing was done. "
+                            "Ask again in a minute."}
+                    try:
+                        atomic_write_text(folder / f"{path.stem}.result.json", json.dumps(late))
+                    except OSError as exc:
+                        log.warning("The answer to a late request could not be written: %s", exc)
                 continue
             symbol = request.get("symbol") if isinstance(request.get("symbol"), str) else None
             details = request.get("details") if isinstance(request.get("details"), dict) else {}

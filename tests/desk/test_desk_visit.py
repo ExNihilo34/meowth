@@ -15,7 +15,9 @@ def row(kind, amount, hours, **more):
 
 
 def seen(value, entries, at=THEN, mode="live"):
-    return visit.look({"equity_usd": value, "mode": mode}, entries, at)
+    put_in = sum(amount for _when, amount in record._flows(entries))
+    earned = value - put_in if isinstance(value, float) else value
+    return visit.look({"equity_usd": value, "lifetime_income_usd": earned, "unrealized_pnl_usd": 0.0, "mode": mode}, entries, at)
 
 
 OLD = [row("deposit", 1000.0, -50), row("fill", 500.0, -49, side="buy", symbol="OLD")]
@@ -41,7 +43,8 @@ def test_nothing_is_told_when_it_cannot_be_compared():
     assert visit.story(None, seen(1.0, OLD), OLD) == [] and visit.story(seen(1.0, OLD), None, OLD) == []
     assert visit.story(seen(1.0, OLD, mode="practice"), seen(1.0, OLD), OLD) == []
     assert seen(None, OLD) is None and seen(float("nan"), OLD) is None and seen(1.0, None) is None
-    assert seen(1.0, OLD * record.ENTRIES_KEPT) is None
+    no_quote = {"equity_usd": 1.0, "lifetime_income_usd": 0.0, "unrealized_pnl_usd": 0.0, "mode": "live", "prices_missing": ["AAA"]}
+    assert visit.look(no_quote, OLD, NOW) is None and visit.look({**no_quote, "prices_missing": []}, OLD, NOW)  # counted at its cost: no gain
     assert not visit.away(None, NOW) and not visit.away(seen(1.0, OLD, NOW - timedelta(hours=1)), NOW) and visit.away(seen(1.0, OLD), NOW)
 
 
@@ -69,6 +72,33 @@ def test_the_card_shows_after_hours_away_only_and_the_look_is_kept(opened):
     assert prefs.load(demo.home)["looked"] == desk.prefs["looked"]  # on disk already: a crash does not lose it
     desk.render_snapshot(desk.read())
     assert desk.since == old and not card.isHidden()  # it stays for the whole visit
+
+
+def test_the_card_names_the_last_look_even_when_the_story_is_the_same(opened):
+    desk, _demo = opened()
+    desk.isActiveWindow = lambda: True
+    desk.render_snapshot(desk.read())
+    now, page = datetime.now(timezone.utc), desk.pages["Overview"]
+    shown = []
+    for days in (3, 2):
+        desk.prefs["looked"] = {**desk.latest, "at": (now - timedelta(days=days)).isoformat(timespec="seconds")}
+        desk.render_snapshot(desk.read())
+        shown.append(page.since_when.text())
+    assert shown[0] != shown[1]
+
+
+def test_what_meowth_counts_as_earned_is_the_value_without_the_money_put_in(tmp_path):
+    from meowth.ledger import Ledger
+
+    ledger = Ledger(tmp_path / "l.db")
+    ledger.record_deposit(1000.0, "d", ts=THEN.isoformat())
+    ledger.record_fill("AAA", "buy", 3.0, 100.0, 0.25, "a", ts=THEN.isoformat())
+    ledger.record_fill("AAA", "sell", 1.0, 130.0, 0.15, "b", ts=THEN.isoformat())
+    ledger.record_withdrawal(50.0, "w", ts=THEN.isoformat())
+    held = ledger.positions()["AAA"]
+    value = ledger.equity_usd({"AAA": 90.0})
+    earned = ledger.lifetime_income_usd() + held["quantity"] * 90.0 - held["cost_basis_usd"]
+    assert abs(earned - (value - ledger.net_deposits_usd())) < 0.001
 
 
 def test_the_first_visit_ever_tells_nothing(opened):

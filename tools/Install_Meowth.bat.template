@@ -232,6 +232,9 @@ goto putback
 
 :putback
 >"%HOME_DIR%\CURRENT" echo %OLD%
+set "NOW="
+for /f "usebackq delims=" %%v in ("%HOME_DIR%\CURRENT") do if not defined NOW set "NOW=%%v"
+if /i not "%NOW%"=="%OLD%" goto notputback
 echo [%date% %time%] CURRENT names %OLD% again >> "%LOG%"
 cd /d "%OLDDIR%"
 "%OLDPY%" -m meowth running --home "%HOME_DIR%" >nul 2>&1
@@ -265,13 +268,19 @@ if not errorlevel 1 goto putbackdone
 set /a TRIES+=1
 if %TRIES% LSS 60 goto putbackreport
 echo [%date% %time%] install finished: FAILED, CURRENT names %OLD%, but it does not report >> "%LOG%"
-echo The update was NOT installed, and Meowth %OLDVER% did NOT start again: Meowth is off.
+echo The update was NOT installed, and Meowth %OLDVER% does NOT report: it is off or stuck.
 echo NEXT: run start_meowth.bat in %HOME_DIR% and tell Claude what its window says.
 goto end
 
 :putbackdone
 echo [%date% %time%] install finished: FAILED, %OLD% was put back and runs >> "%LOG%"
 echo The update was NOT installed. Meowth %OLDVER% is running again. The details are in %LOG%. Tell Claude.
+goto end
+
+:notputback
+echo [%date% %time%] FAILED: CURRENT could not be written back to %OLD% >> "%LOG%"
+echo The update did not work, and the file CURRENT could not be changed back to %OLD%.
+echo NEXT: close programs that may hold %HOME_DIR%\CURRENT, then run Rollback_Meowth.bat. Tell Claude.
 goto end
 
 :putbackstuck

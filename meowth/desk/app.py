@@ -499,7 +499,8 @@ class Desk(QMainWindow):
             if answer is None:
                 page.answer(None, "Meowth did not answer in time. Nothing was requested; try again in a minute.", datetime.now())
             else:
-                page.answer(answer.get("plan"), str(answer.get("message") or ""), datetime.now())
+                page.answer(answer.get("plan"), "Meowth is still working on the plan. Nothing is ordered by asking: press the button "
+                            "again in a minute." if answer.get("unfinished") else str(answer.get("message") or ""), datetime.now())
                 if self.page != "Plan":
                     self.tell("The plan is ready on the Plan page.")
 
