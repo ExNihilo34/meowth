@@ -307,6 +307,7 @@ class Chart(QWidget):
         self.theirs: list[tuple[date, float]] = []
         self.at: int | None = None
         self.scale = 1.0
+        self.me = "Meowth"
         self.shares = shares  # True: growth in percent instead of dollars
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -391,9 +392,10 @@ class Chart(QWidget):
     def _days(self, painter: QPainter, frame: QRectF, metrics: QFontMetricsF, x_of: Callable[[date], float]) -> None:
         room = max(2, min(7, int(frame.width() // (metrics.horizontalAdvance("Sep 30") + 60))))
         count, right = len(self.mine), -1.0
+        years = (self.mine[-1][0] - self.mine[0][0]).days > 800
         for step in range(room):
             day = self.mine[round(step * (count - 1) / (room - 1))][0]
-            text = f"{day:%b} {day.day}"
+            text = f"{day:%b %Y}" if years else f"{day:%b} {day.day}"
             wide = metrics.horizontalAdvance(text)
             left = min(max(frame.left(), x_of(day) - wide / 2), frame.right() - wide)
             if left <= right + 12:
@@ -402,11 +404,11 @@ class Chart(QWidget):
             right = left + wide
 
     def _reading(self, painter: QPainter, frame: QRectF, metrics: QFontMetricsF, x_of: Any, y_of: Any) -> None:
-        day, value = self.mine[self.at or 0]
+        day, value = self.mine[min(self.at or 0, len(self.mine) - 1)]
         x = x_of(day)
         painter.setPen(QPen(QColor(INK["control"]), 1))
         painter.drawLine(QPointF(x, frame.top()), QPointF(x, frame.bottom()))
-        lines = [(f"{day:%a} {model.day_words(day, True)}", INK["muted"]), (f"Meowth {self.words(value)}", INK["accent"])]
+        lines = [(f"{day:%a} {model.day_words(day, True)}", INK["muted"]), (f"{self.me} {self.words(value)}", INK["accent"])]
         other = dict(self.theirs).get(day)
         if other is not None:
             lines.append((f"S&P 500 {self.words(other)}", INK["cyan"]))

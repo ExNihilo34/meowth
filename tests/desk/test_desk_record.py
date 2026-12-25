@@ -11,7 +11,7 @@ from meowth.ledger import Ledger
 
 
 def day(n, hour=21):
-    return f"2026-03-{n:02d}T{hour}:00:00+00:00"
+    return f"2026-03-{n:02d}T{hour:02d}:00:00+00:00"
 
 
 def flow(n, amount, hour=18):
@@ -31,9 +31,22 @@ def test_a_deposit_or_withdrawal_is_not_a_gain_or_a_loss():
     assert [round(v, 9) for _d, v in done.mine] == [0, 0, 0]
 
 
-def test_growth_with_a_deposit_counts_the_money_for_half_the_day():
-    done = record.work_out([[day(2), 100], [day(3), 206]], [], [flow(3, 100)])
+def test_growth_with_a_deposit_counts_the_money_for_the_time_it_was_there():
+    done = record.work_out([[day(2), 100], [day(3), 206]], [], [flow(3, 100, 9)])  # there for 12 of the 24 hours
     assert done.mine[-1][1] == pytest.approx(6 / 150)
+
+
+def test_a_large_deposit_does_not_water_down_the_markets_day(tmp_path):
+    """The books buy the comparison's units at the price of the next snapshot, so the money earns nothing before it."""
+    with Ledger(tmp_path / "l.db") as books:
+        books.record_deposit(100, "a", ts=day(1))
+        books.sync_benchmark(50.0)
+        books.record_snapshot("2026-03-02", 100, 0, books.benchmark_usd(50.0), ts=day(2))
+        books.record_deposit(5000, "b", ts=day(3, 18))
+        books.sync_benchmark(55.0)
+        books.record_snapshot("2026-03-03", 5100, 0, books.benchmark_usd(55.0), ts=day(3))
+        done = record.work_out(books.series("equity"), books.series("benchmark"), books.entries())
+    assert done.market[-1][1] == pytest.approx(0.10) and done.mine[-1][1] == pytest.approx(0)
 
 
 def test_money_before_the_first_or_after_the_last_day_does_not_count():

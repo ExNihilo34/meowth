@@ -475,6 +475,7 @@ says whether everything is all right or what needs you:
               one kind only, click a line to read all of it.
   Performance Growth next to the S&P 500 with deposits left out, the worst
               fall, growth by month, and all trades for Excel.
+              Long history replays the plain rule since 2004.
   Reports     Money in, money out and income for the days you choose.
   News        Headlines that may matter, and the Event guard.
   Money       How much of its account each bot may use, and how much of

@@ -365,3 +365,20 @@ def test_the_taskbar_calls_once_for_each_new_thing(opened, monkeypatch):
     desk.called = set()
     look()
     assert len(flashes) == 3, "no flashing at someone who is looking"
+
+
+def test_the_long_history_works_without_meowth_and_leaves_the_setting_alone(opened):
+    desk, demo = opened(core_weight=0.1)
+    desk.show_page("Performance")
+    page = desk.pages["Performance"]
+    account = page.words.text()
+    press(page, "Long history")
+    assert "Your setting (core_weight) is 10%" in page.words.text() and page.years.filter.rowCount() == 23 and not page.months.isVisible()
+    first = page.cells[0][2].text()
+    press(page, "50%")
+    assert page.cells[0][2].text() != first and page.core == 0.5 and "$" in page.chart.accessibleDescription()
+    demo.vanish()
+    desk.render_snapshot(desk.read())
+    assert page.years.isVisible() and not (desk.home / "config.toml").exists()
+    press(page, "Your account")
+    assert page.words.text() == account and page.months.isVisible() and not page.years.isVisible()

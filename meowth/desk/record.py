@@ -55,9 +55,9 @@ def _flows(entries: Any) -> list[tuple[datetime, float]]:
     return out
 
 
-def _step(before: float, after: float, flow: float) -> float | None:
-    """Growth of one step. Money that moved is taken to have been there for half of it."""
-    base = before + flow / 2
+def _step(before: float, after: float, flow: float, working: float) -> float | None:
+    """Growth of one step. `working` = the money that moved, each amount times the share of the step it was there for."""
+    base = before + working
     if before <= 0.005 or base <= 0.005:
         return None
     return (after - before - flow) / base
@@ -75,8 +75,11 @@ def work_out(equity: Any, benchmark: Any, entries: Any) -> Record:
     if market_ok:
         record.market.append((first, 0.0))
     for (start, before), (end, after) in zip(points, points[1:]):
-        moved = sum(amount for when, amount in flows if start < when <= end)
-        day, step = end.astimezone().date(), _step(before, after, moved)
+        length = (end - start).total_seconds() or 1.0
+        inside = [(when, amount) for when, amount in flows if start < when <= end]
+        moved = sum(amount for _when, amount in inside)
+        working = sum(amount * (end - when).total_seconds() / length for when, amount in inside)
+        day, step = end.astimezone().date(), _step(before, after, moved, working)
         if step is None:
             record.skipped += 1
             step = 0.0
@@ -85,7 +88,7 @@ def work_out(equity: Any, benchmark: Any, entries: Any) -> Record:
         month = monthly.setdefault(day.isoformat()[:7], [1.0, 1.0])
         month[0] *= 1 + step
         if market_ok and start in market and end in market:
-            other = _step(market[start], market[end], moved) or 0.0
+            other = _step(market[start], market[end], moved, 0.0) or 0.0  # the books buy its units at the end of the step
             market_total *= 1 + other
             record.market.append((day, market_total - 1))
             month[1] = None if month[1] is None else month[1] * (1 + other)

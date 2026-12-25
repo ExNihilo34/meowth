@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from .. import window as classic
 from ..util import money
-from . import model, record
+from . import history, model, record
 from .theme import SPACE
 from .widgets import Chart, NeedRow, Table, button, card, clear, label, tone
 
@@ -599,6 +599,30 @@ class Performance(Page):
         body = QVBoxLayout(inner)
         body.setContentsMargins(0, 0, SPACE // 2, 0)
         body.setSpacing(2 * SPACE)
+        row = QHBoxLayout()
+        self.long, self.core = False, 0.0
+        self.views = QButtonGroup(self)
+        for text, long in (("Your account", False), ("Long history", True)):
+            made = button(text, lambda chosen=long: self.view(chosen), "range")
+            made.setCheckable(True)
+            made.setChecked(not long)
+            self.views.addButton(made)
+            row.addWidget(made)
+        row.addStretch(1)
+        body.addLayout(row)
+        row = QHBoxLayout()
+        self.core_label = label("Always in the S&P 500:", "small")
+        row.addWidget(self.core_label)
+        self.cores = QButtonGroup(self)
+        for core in history.CORES:
+            made = button(f"{core:.0%}", lambda chosen=core: self.view(True, chosen), "range")
+            made.setCheckable(True)
+            made.setChecked(core == 0.0)
+            made.setAccessibleName(f"Replay with {core:.0%} always in the S&P 500")
+            self.cores.addButton(made)
+            row.addWidget(made)
+        row.addStretch(1)
+        body.addLayout(row)
         self.strip = QGridLayout()
         self.strip.setHorizontalSpacing(3 * SPACE)
         self.strip.setVerticalSpacing(SPACE)
@@ -617,8 +641,8 @@ class Performance(Page):
         body.addWidget(self.words)
         frame, box = card()
         head = QHBoxLayout()
-        for text, colour in (("\u2501  Meowth", "live"), ("\u2505  S&P 500", "practice")):
-            made = label(text, "small")
+        self.legend = label("\u2501  Meowth", "small")
+        for made, colour in ((self.legend, "live"), (label("\u2505  S&P 500", "small"), "practice")):
             tone(made, colour)
             head.addWidget(made)
             head.addSpacing(SPACE)
@@ -633,6 +657,10 @@ class Performance(Page):
         self.months.sort_by(0, True)
         self.months.setMinimumHeight(180)
         body.addWidget(self.months, 2)
+        self.years = Table("Growth by year", history.YEAR_COLUMNS, (200, 130, 130, 150), 0, right=(1, 2, 3), toned=(1, 2, 3))
+        self.years.sort_by(0, True)
+        self.years.setMinimumHeight(180)
+        body.addWidget(self.years, 2)
         self.fill = QWidget()
         body.addWidget(self.fill, 1)
         self.save = button("Save trades as CSV...", lambda: self.desk.save_csv(
@@ -640,6 +668,13 @@ class Performance(Page):
         self.top.addWidget(self.save, 0, Qt.AlignmentFlag.AlignTop)
         self.box.addWidget(scrolled(inner), 1)
         self._arrange()
+
+    def view(self, long: bool, core: float | None = None) -> None:
+        """The account's own record, or the rule over many years."""
+        self.long, self.core = long, self.core if core is None else core
+        self.views.buttons()[int(long)].setChecked(True)
+        self.cores.buttons()[history.CORES.index(self.core)].setChecked(True)
+        self.show_snapshot(self.desk.snapshot)
 
     def resizeEvent(self, event: Any) -> None:  # noqa: N802
         super().resizeEvent(event)
@@ -651,7 +686,7 @@ class Performance(Page):
         self._arrange()
 
     def _arrange(self) -> None:
-        across = 2 if self.width() < 700 * self.desk.scale else 4
+        across = 2 if self.width() < 920 * self.desk.scale else 4
         if self.changed("across", across):
             for number, (cell, _n, _v) in enumerate(self.cells):
                 self.strip.removeWidget(cell)
@@ -660,10 +695,17 @@ class Performance(Page):
                 self.strip.setColumnStretch(column, 1 if column < across else 0)
 
     def show_snapshot(self, snapshot: dict) -> None:
+        for made in (self.core_label, *self.cores.buttons(), self.years):
+            made.setVisible(self.long)
+        self.save.setVisible(not self.long)
+        self.say_lead("What the rule would have done since 2004, next to the S&P 500." if self.long else self.lead)
+        if self.long:
+            self._show_long(snapshot.get("state") or {})
+            return
         equity, benchmark = self.desk.series
         entries = self.desk.entries
         self.save.setEnabled(bool(record.trades(entries)))
-        if not self.changed("input", (len(equity), equity[-1:], benchmark[-1:], None if entries is None else (len(entries), entries[-1:]))):
+        if not self.changed("input", ("account", len(equity), equity[-1:], benchmark[-1:], None if entries is None else (len(entries), entries[-1:]))):
             return
         if entries is None and snapshot.get("ok"):
             done, words = record.Record(), "This page needs Meowth 2.1.0 or later to be running; the one that runs now is older."
@@ -672,6 +714,32 @@ class Performance(Page):
             words = record.verdict(done)
         self.words.setText(words)
         figures = record.tiles(done)
+        self._tiles(figures)
+        for part in (self.chart_card, self.months):
+            part.setVisible(bool(figures))
+        self.fill.setVisible(not figures)
+        self.legend.setText("\u2501  Meowth")
+        self.chart.me, self.chart.shares = "Meowth", True
+        self.chart.show_series(done.mine, done.market)
+        self.months.fill(record.month_rows(done))
+
+    def _show_long(self, state: dict) -> None:
+        own = state.get("core_weight")
+        own = float(own) if isinstance(own, (int, float)) and not isinstance(own, bool) else None
+        if not self.changed("input", ("long", self.core, own)):
+            return
+        done = history.replay(self.core)
+        self.words.setText(history.words(done, own))
+        self._tiles(history.tiles(done))
+        self.months.hide()
+        self.fill.hide()
+        self.chart_card.show()
+        self.legend.setText("\u2501  The rule, from $100")
+        self.chart.me, self.chart.shares = "The rule", False
+        self.chart.show_series(done.rule, done.market)
+        self.years.fill(history.year_rows(done))
+
+    def _tiles(self, figures: list[tuple[str, str, str]]) -> None:
         for number, (cell, name, value) in enumerate(self.cells):
             cell.setVisible(number < len(figures))
             if number < len(figures):
@@ -680,11 +748,6 @@ class Performance(Page):
                 value.setText(shown)
                 value.setAccessibleName(f"{text}: {shown}")
                 tone(value, colour)
-        for part in (self.chart_card, self.months):
-            part.setVisible(bool(figures))
-        self.fill.setVisible(not figures)
-        self.chart.show_series(done.mine, done.market)
-        self.months.fill(record.month_rows(done))
 
 
 # ------------------------------------------------------------------------------------------- Reports

@@ -260,6 +260,11 @@ def shots(out: Path, width: int = 1180, height: int = 760, percent: int = 100) -
                     qt.processEvents()
                     desk.grab().save(str(out / f"{tag}_{case}_PlanOrders.png"))
                     desk.pages["Plan"].view("Ranking")
+                if page == "Performance" and case == "normal":
+                    desk.pages[page].view(True, 0.25)
+                    qt.processEvents()
+                    desk.grab().save(str(out / f"{tag}_{case}_PerformanceLong.png"))
+                    desk.pages[page].view(False)
                 if page == "Holdings" and case == "normal":
                     desk.pages[page].table.selectRow(1)
                 if page == "Reports":

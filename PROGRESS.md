@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.4.0 (run 5): the long history
+
+- Done: a replay of the plain rule since 2004 on the Performance page; exact market growth on days with a deposit.
+- Tested: the page equals the backtest report for every index-core choice; years multiply to the whole; no settings touched.
+
 ## 2.3.0 (run 4): nothing important stays quiet
 
 - Done: price-history and phone trouble in the "needs you" list, fuller approvals, taskbar call for new things.

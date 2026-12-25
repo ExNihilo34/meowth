@@ -39,8 +39,12 @@ def run_backtest(
     sma_months: int = 10,
     core_symbol: str = BENCHMARK,
     core_weight: float = 0.0,
+    path: list | None = None,
 ) -> dict:
-    """Replay the rule over the monthly history and return the report as a dict."""
+    """Replay the rule over the monthly history and return the report as a dict.
+
+    2.4.0: `path`, when given, receives (date, value of the rule, value of the benchmark) for every month, from 1.0.
+    """
     dates, columns = read_monthly_csv(Path(csv_path))
     for needed in (BENCHMARK, CASH_PROXY):
         if needed not in columns:
@@ -64,6 +68,8 @@ def run_backtest(
     excess: list[float] = []
     turnover_total = 0.0
     months_invested = 0
+    if path is not None:
+        path.append((dates[first_decision], value, benchmark_value))
 
     for index in range(first_decision, len(dates) - 1):
         closes = {symbol: _series_until(columns[symbol], index) for symbol in allowlist if symbol in columns}
@@ -83,6 +89,8 @@ def run_backtest(
         value *= 1.0 + net
         benchmark_value *= 1.0 + monthly_return(BENCHMARK, index + 1)
         excess.append(net - cash_return)
+        if path is not None:
+            path.append((dates[index + 1], value, benchmark_value))
         if any(symbol != CASH and weight > 0 for symbol, weight in targets.items()):
             months_invested += 1
 
