@@ -249,6 +249,9 @@ def shots(out: Path, width: int = 1180, height: int = 760, percent: int = 100) -
             desk._text_size(percent, keep=False)
             desk.resize(width, height)
             desk.show()
+            if case == "busy":  # last looked 18 days ago
+                desk.isActiveWindow = lambda: True
+                desk.prefs["looked"] = {"at": iso(datetime.now(timezone.utc) - timedelta(days=18)), "mode": "live", "value": 5718.40, "earned": 398.40}
             desk.render_snapshot(desk.read())
             if case == "stale":
                 demo.vanish()

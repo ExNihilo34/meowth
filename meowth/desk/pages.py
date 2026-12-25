@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 
 from .. import window as classic
 from ..util import money
-from . import history, model, record, statement
+from . import history, model, record, statement, visit
 from .theme import INK, SPACE, font
 from .widgets import Chart, NeedRow, Table, button, card, clear, label, tone
 
@@ -174,6 +174,16 @@ class Overview(Page):
         side = QVBoxLayout(self.side)
         side.setContentsMargins(0, 0, 0, 0)
         side.setSpacing(2 * SPACE)
+        self.since_card, box = card()
+        self.since_card.hide()
+        box.addWidget(label("Since you last looked", "strong"))
+        self.since_when = label("", "small")
+        box.addWidget(self.since_when)
+        self.since_grid = QGridLayout()
+        self.since_grid.setVerticalSpacing(SPACE)
+        self.since_grid.setColumnStretch(1, 1)
+        box.addLayout(self.since_grid)
+        side.addWidget(self.since_card)
         frame, self.next_box = card()
         self.next_box.addWidget(label("What is next", "strong"))
         self.next_grid = QGridLayout()
@@ -279,6 +289,19 @@ class Overview(Page):
             value.setText(shown)
             value.setAccessibleName(f"{text}: {shown}")
             tone(value, colour)
+        since = self.desk.since
+        told = visit.story(since, self.desk.latest, self.desk.entries)
+        if self.changed("since", told):
+            self.since_card.setVisible(bool(told))
+            clear(self.since_grid)
+            if told:
+                self.since_when.setText(model.when_text(since["at"]))
+            for number, (name, value, colour) in enumerate(told):
+                self.since_grid.addWidget(label(name, "muted"), number, 0, Qt.AlignmentFlag.AlignTop)
+                shown = label(value, "strong", wrap=True)
+                shown.setAlignment(Qt.AlignmentFlag.AlignRight)
+                tone(shown, colour)
+                self.since_grid.addWidget(shown, number, 1)
         coming = model.upcoming(state, snapshot.get("expiry"))
         if self.changed("next", coming):
             clear(self.next_grid)

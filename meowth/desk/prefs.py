@@ -7,13 +7,14 @@ from pathlib import Path
 from typing import Any
 
 from ..util import atomic_write_json, read_json
+from . import visit
 
 log = logging.getLogger(__name__)
 
 FILE_NAME = "window.json"
 TEXT_SIZES = (90, 100, 115, 130, 150)  # percent
 DEFAULTS: dict[str, Any] = {
-    "page": "Overview", "text_size": 100, "geometry": "", "chart_range": "All", "holdings_sort": [4, 1],
+    "page": "Overview", "text_size": 100, "geometry": "", "chart_range": "All", "holdings_sort": [4, 1], "looked": None,
 }
 
 
@@ -30,6 +31,7 @@ def _clean(raw: Any) -> dict[str, Any]:
     if (isinstance(sort, list) and len(sort) == 2 and all(type(n) is int for n in sort)
             and 0 <= sort[0] <= 20 and sort[1] in (0, 1)):
         out["holdings_sort"] = sort
+    out["looked"] = visit.readable(raw.get("looked"))
     return out
 
 

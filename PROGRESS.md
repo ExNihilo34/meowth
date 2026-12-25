@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.11.0 (run 12): since you last looked
+
+- Done: a card on Overview, `meowth/desk/visit.py`; the note is kept in `data/window.json`.
+- Tested: deposits, withdrawals, moved-in shares, practice against live, damaged notes, window not in front.
+
 ## 2.10.0 (run 11): findings of the second independent review
 
 - Done: all eight findings, each confirmed in the code first. The one about moved-in shares touches `engine.py`: the

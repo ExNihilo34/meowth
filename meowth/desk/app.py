@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 import webbrowser
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote
@@ -30,7 +30,7 @@ from PySide6.QtWidgets import (
 
 from .. import __version__, newsdesk
 from .. import window as classic
-from . import case, model, pages, prefs, theme
+from . import case, model, pages, prefs, theme, visit
 from .widgets import SPACE, Notice, Pill, button, label
 
 log = logging.getLogger(__name__)
@@ -38,6 +38,7 @@ log = logging.getLogger(__name__)
 ACTIVITY_LIMIT = 500
 START_PATIENCE_SECONDS = 90
 SIGN_IN_FILE = "sign_in_again_meowth.bat"
+KEEP_LOOK_SECONDS = 600
 OLDER = "This needs Meowth 2.1.0 or later to be running; the one that runs now is older than this window."
 NOT_READ = "Meowth's books could not be read just now. The window tries again by itself."
 UNSURE = ("Meowth did not answer in time, so it is not certain whether this went through. Look at what is shown here once it "
@@ -82,6 +83,9 @@ class Desk(QMainWindow):
         self.entries: list | None = None  # None: not read, or the running Meowth is too old to give them
         self.no_books = ""  # why there are no entries, in words
         self.last_good: dict | None = None
+        self.since: dict | None = None  # the look before this visit; None = nothing to tell
+        self.latest: dict | None = None
+        self.look_kept = 0.0  # when the last look was written to disk
         self.starting = 0.0
         self.closing, self.wake = threading.Event(), threading.Event()
         self.post = Post()
@@ -323,6 +327,7 @@ class Desk(QMainWindow):
                 if not shot.get("books_failed"):
                     self.books, self.entries = self.series, shot.get("entries")
                     self.no_books = "" if self.entries is not None else OLDER
+                    self._look(shot["state"])
                 elif self.entries is None:
                     self.no_books = NOT_READ
             self.starting = 0.0
@@ -353,6 +358,19 @@ class Desk(QMainWindow):
             self.status.setText("Not connected")
         self.pages["Overview"].show_series(*self.series, self.prefs["chart_range"])
         self.pages[self.page].show_snapshot(shot)
+
+    def _look(self, state: dict) -> None:
+        """Note that the owner is looking; after hours away, keep the look before as the start of the story."""
+        now = datetime.now(timezone.utc)
+        self.latest = visit.look(state, self.entries, now)
+        if self.latest is None or not self.isActiveWindow():
+            return
+        if visit.away(self.prefs["looked"], now):
+            self.since, self.look_kept = self.prefs["looked"], 0.0
+        self.prefs["looked"] = self.latest
+        if not self.look_kept or time.monotonic() - self.look_kept > KEEP_LOOK_SECONDS:
+            self.look_kept = time.monotonic()
+            prefs.save(self.home, self.prefs)
 
     # ------------------------------------------------------------------ doing things
 
