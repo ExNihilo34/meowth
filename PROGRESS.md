@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.2.0 (run 3): the ranking in words
+
+- Done: `meowth/ranking.py`, a Ranking view on the Plan page with search and CSV.
+- Tested: weights equal to the trading rule on 4,500 made-up markets; a failing explanation does not cost the plan.
+
 ## 2.1.0 (run 2): performance and trade history
 
 - Done: Performance page, trade history of each holding, chat budget moved to Money, chart dates in local time.

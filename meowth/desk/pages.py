@@ -381,9 +381,51 @@ class Plan(Page):
         self.box.addWidget(self.notes)
         self.table = Table("Planned orders", model.PLAN_COLUMNS, (70, 90, 110, 110, 110, 300, 120), 5, right=(2, 3, 4), key=(0, 1))
         self.table.sort_by(0, False)
+        self.plan: dict | None = None
+        row = QHBoxLayout()
+        self.views = {}
+        for name in ("Orders", "Ranking"):
+            made = button(name, lambda view=name: self.view(view), "range")
+            made.setCheckable(True)
+            made.setAutoExclusive(True)
+            self.views[name] = made
+            row.addWidget(made)
+        row.addSpacing(SPACE)
+        self.find = QLineEdit()
+        self.find.setPlaceholderText("Find a symbol or a reason")
+        self.find.setClearButtonEnabled(True)
+        self.find.setAccessibleName("Find a symbol or a reason")
+        self.find.setMaximumWidth(300)
+        self.find.textChanged.connect(lambda text: self.ranks.filter.look_for(text))
+        row.addWidget(self.find, 1)
+        self.save = button("Save as CSV...", lambda: self.desk.save_csv("Meowth ranking", model.RANK_COLUMNS, self.ranks.shown_rows()))
+        row.addWidget(self.save)
+        row.addStretch(0)
+        self.box.addLayout(row)
+        self.explained = label("", "muted", wrap=True, select=True)
+        self.box.addWidget(self.explained)
         self.box.addWidget(self.table, 1)
+        self.ranks = Table("Ranking of every candidate", model.RANK_COLUMNS, (60, 80, 80, 74, 340, 80, 86, 86, 92, 120), 4,
+                           right=(0, 2, 3, 5, 6, 7, 8, 9), toned=(2, 5, 6, 7, 8, 9), key=(1,))
+        self.ranks.sort_by(0, False)
+        self.box.addWidget(self.ranks, 1)
         self.when.hide()
         self.notes.hide()
+        self.view("Orders")
+
+    def view(self, name: str) -> None:
+        """Orders or the ranking behind them, in the same place."""
+        self.showing = name
+        self.views[name].setChecked(True)
+        ranking = name == "Ranking"
+        self.table.setVisible(not ranking)
+        for part in (self.ranks, self.find, self.save, self.explained):
+            part.setVisible(ranking)
+        self.explained.setText(model.rank_words(self.plan) or "Work out the plan to see how every candidate scored.")
+        self.save.setEnabled(bool(self.ranks.source.rows))
+
+    def search_box(self) -> QLineEdit | None:
+        return self.find if self.showing == "Ranking" else None
 
     def waiting(self) -> None:
         self.ask.setText("Working it out...")
@@ -399,6 +441,9 @@ class Plan(Page):
         self.notes.setText(notes)
         self.notes.setVisible(bool(notes))
         self.table.fill(model.plan_rows(plan) if good else [])
+        self.plan = plan if good else None
+        self.ranks.fill(model.rank_rows(self.plan))
+        self.view(self.showing)
 
     def show_snapshot(self, snapshot: dict) -> None:
         self.ask.setEnabled(bool(snapshot.get("ok")) and "plan" not in self.desk.busy)

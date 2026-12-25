@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import adopted as adopted_file
-from . import drift, risk, scheduler
+from . import drift, ranking, risk, scheduler
 from .approvals import ApprovalStore
 from .broker import PaperBroker, order_ref
 from .config import Config, unreachable_settings
@@ -764,6 +764,7 @@ class Engine:
             momentum = wide_targets(ranked, self.cfg.top_n, self.cfg.sma_months, short_ok=young, **wide)
         weights = blend_with_core(momentum, self.cfg.core_symbol, self.cfg.core_weight)
         self._last_ranked = frozenset(ranked)  # 1.9.9: for the reasons shown with a plan preview
+        self._last_table = ranked  # 2.2.0: the closes the ranking was made from, for the same preview
         self._last_weights = dict(weights)
         return weights
 
@@ -1532,7 +1533,20 @@ class Engine:
             notes.append("Held as they are (too new to judge): " + ", ".join(parked))
         pot = float(self.cfg.pot_cap_usd)
         targets = {s: round(w, 4) for s, w in sorted(weights.items()) if w > 0}
-        return {"ok": True, "message": "", "orders": orders, "notes": notes, "targets": targets, "pot_usd": pot}
+        return {"ok": True, "message": "", "orders": orders, "notes": notes, "targets": targets, "pot_usd": pot,
+                "ranking": self._ranking()}
+
+    def _ranking(self) -> dict | None:
+        """2.2.0: every candidate's score and fate in words (ranking.py). None when it cannot be told; never raises."""
+        try:
+            told = ranking.explain(self._last_table, self.cfg.top_n, self.cfg.sma_months,
+                                   short_ok=tuple(getattr(self.cfg, "optional_funds", ()) or ()), wide=self.cfg.wide_rule())
+            told["missing"] = sorted(set(self.cfg.allowlist) - set(self._last_table))
+            told["core"] = {"symbol": self.cfg.core_symbol, "weight": float(self.cfg.core_weight)}
+            return told
+        except Exception as exc:  # an explanation must never cost the owner the plan itself
+            log.warning("The ranking could not be explained: %s", exc)
+            return None
 
     def rebalance(self, now: str | None = None) -> list[dict]:
         """Run the planned orders through risk.check_order and send the ones that may be sent.

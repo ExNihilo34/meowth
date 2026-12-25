@@ -467,6 +467,8 @@ says whether everything is all right or what needs you:
               row to see its own trades.
   Plan        What a rebalance would do right now and why. It only asks;
               nothing is ever sent from there.
+              Press Ranking there to see how every candidate scored and why
+              it is held or not.
   Approvals   Every order that waits for your yes, with Approve and Deny.
               A real-money order asks "are you sure" first.
   Activity    The log of what Meowth did, newest first. Search it, show

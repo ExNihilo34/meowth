@@ -38,7 +38,7 @@ from .app import (
 )
 from .dashboard import DashboardApp, bind_server, new_token
 from .engine import IN_FLIGHT
-from .util import atomic_write_json, external_actions_blocked, load_env_file, parse_ts, read_json, setting, utc_now
+from .util import atomic_write_json, atomic_write_text, external_actions_blocked, load_env_file, parse_ts, read_json, setting, utc_now
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +59,7 @@ SLOW_GAP_SECONDS = 1800.0  # ... when only a setting or needs-attention keeps th
 SNAPSHOT_RETRY_SECONDS = 600.0
 REQUEST_WAIT_SECONDS = 90.0
 REQUEST_MAX_AGE_SECONDS = 120.0  # a request older than this (or dated in the future) is never carried out
+ANSWER_KEPT_SECONDS = 3600.0  # 2.2.0: an answer file its asker never fetched
 _REQUEST_NAME = re.compile(r"^[0-9a-f]{32}\.json$")
 _MONTH_STATES = ("started", "done", "ended", "reopened")
 _SOLD = ("filled", "submitted", "open", "uncertain", "sent", "closed")
@@ -245,7 +246,10 @@ def hand_over(
         while time.monotonic() < deadline:
             result = read_json(answer)
             if isinstance(result, dict):
-                answer.unlink(missing_ok=True)
+                try:
+                    answer.unlink(missing_ok=True)
+                except OSError:  # 2.2.0: still held by the writer or a virus scanner. The answer counts, not its file
+                    log.info("The answer file %s could not be removed yet", answer.name)
                 return result
             time.sleep(0.2)
         return None
@@ -661,7 +665,12 @@ class Loop:
         if not folder.is_dir():
             return
         for path in sorted(folder.glob("*.json")):
-            if path.name.endswith(".result.json"):
+            if path.name.endswith(".result.json"):  # an answer nobody fetched is thrown away after a while
+                try:
+                    if time.time() - path.stat().st_mtime > ANSWER_KEPT_SECONDS:
+                        path.unlink()
+                except OSError:
+                    pass
                 continue
             request = read_json(path)
             try:
@@ -696,7 +705,7 @@ class Loop:
             if request["command"] != "plan":  # 1.9.9: a plan preview changes nothing the loop looks at
                 self._attempt_at = None  # the owner acted: the month is looked at again right away
             target = folder / f"{path.stem}.result.json"  # named after the request file itself, nothing inside it
-            target.write_text(json.dumps(answer, default=str), encoding="utf-8")
+            atomic_write_text(target, json.dumps(answer, default=str))  # 2.2.0: never seen half written
 
     def daily(self, now: datetime) -> None:
         """Once per UTC day: one snapshot for the charts and one backup of the ledger."""

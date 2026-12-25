@@ -565,3 +565,38 @@ def test_scheduler_catch_up_and_early_close():
     assert scheduler.monthly_run_due(utc(2028, 7, 3, 16, 30), None) is True        # 12:30
     assert scheduler.monthly_run_due(utc(2028, 7, 3, 16, 31), None) is False
     assert scheduler.market_is_open(utc(2028, 7, 3, 16, 59)) and not scheduler.market_is_open(utc(2028, 7, 3, 17, 0))
+
+
+def test_an_answer_counts_even_when_its_file_cannot_be_deleted(tmp_path, monkeypatch):
+    """2.2.0: the order was carried out, so the asker must hear it, whatever Windows says about the file."""
+    home = practice_home_with_positions(tmp_path, monkeypatch)
+    runtime = build_runtime(home)
+    try:
+        paths = runtime.paths
+        loop = runner.Loop(runtime, clock=lambda: utc(2026, 11, 7, 3, 0))
+        real, refused = Path.unlink, []
+
+        def unlink(self, missing_ok=False):
+            if self.name.endswith(".result.json"):
+                refused.append(self.name)
+                raise PermissionError(13, "in use")
+            real(self, missing_ok=missing_ok)
+
+        monkeypatch.setattr(Path, "unlink", unlink)
+        answers = []
+        asker = threading.Thread(target=lambda: answers.append(runner.hand_over(paths, "liquidate", "SPY", wait_seconds=10)))
+        asker.start()
+        while asker.is_alive():
+            loop.requests(loop.clock())
+            time.sleep(0.02)
+        assert answers and answers[0]["ok"] is True and refused
+        monkeypatch.setattr(Path, "unlink", real)
+        left = [p for p in paths.requests.iterdir()]
+        assert [p.name for p in left] == refused[:1]
+        loop.requests(loop.clock())
+        assert left[0].exists()  # kept for a while: its asker may still be on the way
+        os.utime(left[0], (time.time() - 7200,) * 2)
+        loop.requests(loop.clock())
+        assert not left[0].exists()
+    finally:
+        runtime.close()

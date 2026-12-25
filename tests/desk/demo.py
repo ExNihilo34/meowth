@@ -207,6 +207,20 @@ PLAN = {"ok": True, "pot_usd": 5790.0, "notes": ["Held as they are (too new to j
      "why": "trimmed to this month's target of 12.5% of the pot"}]}
 
 
+def ranking() -> dict:
+    """A made-up market of forty names, explained by the real code."""
+    from meowth.ranking import explain
+
+    names = [*HELD, *(f"X{chr(65 + n // 26)}{chr(65 + n % 26)}" for n in range(32))]
+    closes = {name: [100 * (1 + 0.035 * math.sin(n * 1.7)) ** month * (1 + 0.03 * math.sin(month * n + n)) for month in range(14)]
+              for n, name in enumerate(names)}
+    closes["NEW"] = [20.0]
+    told = explain(closes, 8, 10, wide={"groups": {"XAB": ["crypto"], "XAH": ["leveraged"], **{n: ["stocks"] for n in names[18:]}},
+                                        "group_caps": {"crypto": 0.1, "leveraged": 0.0, "stocks": 0.5}, "symbol_caps": {"stocks": 0.05},
+                                        "families": {"AAA": "f", "BBB": "f"}})
+    return {**told, "missing": [], "core": {"symbol": "SPY", "weight": 0.2}}
+
+
 def shots(out: Path, width: int = 1180, height: int = 760, percent: int = 100) -> None:
     import tempfile
 
@@ -242,7 +256,10 @@ def shots(out: Path, width: int = 1180, height: int = 760, percent: int = 100) -
             for page in model.PAGES if case in ("normal", "busy", "empty") else ("Overview", "Approvals"):
                 desk.show_page(page)
                 if page == "Plan" and case == "normal":
-                    desk.pages["Plan"].answer(PLAN, "", datetime.now())
+                    desk.pages["Plan"].answer({**PLAN, "ranking": ranking()}, "", datetime.now())
+                    qt.processEvents()
+                    desk.grab().save(str(out / f"{tag}_{case}_PlanOrders.png"))
+                    desk.pages["Plan"].view("Ranking")
                 if page == "Holdings" and case == "normal":
                     desk.pages[page].table.selectRow(1)
                 if page == "Reports":

@@ -370,6 +370,49 @@ def plan_summary(plan: dict | None) -> str:
     return f"Meowth would {' and '.join(parts)}.{tail}"
 
 
+RANK_COLUMNS = ("Rank", "Symbol", "Score", "Share", "Why", "1 month", "3 months", "6 months", "12 months", "Above average")
+
+
+def rank_rows(plan: dict | None) -> list[tuple[Cell, ...]]:
+    """Every candidate, best first: its returns, whether it is above its average, and what the rule did with it."""
+    def share(value: Any) -> Cell:
+        good = isinstance(value, (int, float)) and not isinstance(value, bool) and value == value
+        return (f"{value:+.1%}", float(value)) if good else ("too new", -99.0)
+
+    rows = []
+    for row in ((plan or {}).get("ranking") or {}).get("rows") or []:
+        if not isinstance(row, dict):
+            continue
+        back, average = row.get("returns") or {}, _num(row.get("average"))
+        weight = _num(row.get("weight"))
+        rows.append((
+            (str(row.get("rank")), _num(row.get("rank"))), (str(row.get("symbol") or "?"),) * 2, share(row.get("score")),
+            (f"{weight:.1%}" if weight > 0 else "", weight), (_sentence(row.get("why")),) * 2,
+            share(back.get("1")), share(back.get("3")), share(back.get("6")), share(back.get("12")),
+            share(_num(row.get("last")) / average - 1 if average > 0 else None),
+        ))
+    return rows
+
+
+def rank_words(plan: dict | None) -> str:
+    """What the list means, and who is not on it."""
+    told = (plan or {}).get("ranking")
+    if not isinstance(told, dict):
+        return "The ranking needs Meowth 2.2.0 or later to be running; the one that runs now is older." if plan else ""
+    rows = [r for r in told.get("rows") or [] if isinstance(r, dict)]
+    held = sum(1 for r in rows if r.get("outcome") == "held")
+    text = (f"{held} of {len(rows)} candidates are picked. The score is the average of the four returns, taken from month-end "
+            "prices; a pick must also be above its long average.")
+    core = told.get("core") or {}
+    if _num(core.get("weight")) > 0:
+        text += f" On top of that, {_num(core.get('weight')):.0%} always stays in {core.get('symbol')}; the shares below are before that."
+    out = [str(s) for s in [*(told.get("unranked") or []), *(told.get("missing") or [])]]
+    if out:
+        more = f" and {len(out) - 12} more" if len(out) > 12 else ""
+        text += f" Not ranked, because their price history is missing or too short: {', '.join(sorted(out)[:12])}{more}."
+    return text
+
+
 def as_csv(columns: tuple[str, ...], rows: list[tuple[Cell, ...]], raw_numbers: bool = True) -> str:
     """The table for a spreadsheet: plain numbers, and no cell that a spreadsheet would run as a formula."""
     out = io.StringIO()

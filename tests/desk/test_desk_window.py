@@ -312,3 +312,28 @@ def test_a_page_of_the_old_window_leads_to_its_new_place(opened):
     desk, _ = opened()
     desk.show_page("Fleet chat")
     assert desk.page == "Money" and "Shared chat money today" in words(desk.pages["Money"])
+
+
+def test_the_plan_page_shows_the_ranking_and_finds_in_it(opened):
+    from datetime import datetime
+
+    from demo import PLAN, ranking
+
+    desk, _ = opened()
+    desk.show_page("Plan")
+    page = desk.pages["Plan"]
+    press(page, "Ranking")
+    assert "Work out the plan" in page.explained.text() and not page.save.isEnabled()
+    page.answer({**PLAN, "ranking": ranking()}, "", datetime.now())
+    assert page.ranks.isVisible() and not page.table.isVisible() and page.ranks.filter.rowCount() == 40
+    assert [r[0][0] for r in page.ranks.shown_rows()[:3]] == ["1", "2", "3"] and "Not ranked" in page.explained.text()
+    assert page.search_box() is page.find
+    page.find.setText("same bet")
+    assert page.ranks.filter.rowCount() == 1
+    press(page, "Orders")
+    assert page.table.isVisible() and not page.find.isVisible()
+    page.answer(PLAN, "", datetime.now())
+    press(page, "Ranking")
+    assert "needs Meowth 2.2.0" in page.explained.text()
+    page.answer(None, "No.", datetime.now())
+    assert page.ranks.filter.rowCount() == 0
