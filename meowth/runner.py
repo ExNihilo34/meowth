@@ -38,7 +38,9 @@ from .app import (
 )
 from .dashboard import DashboardApp, bind_server, new_token
 from .engine import IN_FLIGHT
-from .util import atomic_write_json, atomic_write_text, external_actions_blocked, load_env_file, parse_ts, read_json, setting, utc_now
+from .util import (
+    atomic_write_json, atomic_write_text, external_actions_blocked, load_env_file, parse_ts, read_bytes_with_retry, read_json, setting, utc_now,
+)
 
 log = logging.getLogger(__name__)
 
@@ -672,7 +674,14 @@ class Loop:
                 except OSError:
                     pass
                 continue
-            request = read_json(path)
+            try:
+                raw = read_bytes_with_retry(path)
+            except OSError:  # 2.7.0: Windows holds a new file for a moment. Not read = not thrown away: next round
+                continue
+            try:
+                request = json.loads(raw.decode("utf-8"))
+            except (ValueError, RecursionError):
+                request = None
             try:
                 path.unlink()
             except OSError:

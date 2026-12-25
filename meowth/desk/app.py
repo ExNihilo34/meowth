@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import quote
 
-from PySide6.QtCore import QByteArray, QObject, QPoint, Qt, Signal
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QBuffer, QByteArray, QMarginsF, QObject, QPoint, Qt, Signal
+from PySide6.QtGui import QKeySequence, QPageLayout, QPageSize, QPdfWriter, QShortcut, QTextDocument
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLineEdit, QMainWindow, QMenu, QMessageBox,
     QStackedWidget, QVBoxLayout, QWidget,
@@ -46,6 +46,23 @@ class Post(QObject):
     """Carries an answer from a worker thread to the window's thread."""
 
     arrived = Signal(str, object)
+
+
+def pdf(title: str, html: str) -> bytes:
+    """The page on US Letter paper."""
+    kept = QBuffer()
+    kept.open(QBuffer.OpenModeFlag.WriteOnly)
+    paper = QPdfWriter(kept)
+    paper.setTitle(title)
+    paper.setCreator(f"Meowth {__version__}")
+    paper.setPageSize(QPageSize(QPageSize.PageSizeId.Letter))
+    paper.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout.Unit.Millimeter)  # the document brings its own 2 cm
+    document = QTextDocument()
+    document.setDefaultFont(theme.font("body"))
+    document.setHtml(html)
+    document.print_(paper)
+    del paper  # the last bytes are written when it goes
+    return bytes(kept.data())
 
 
 class Desk(QMainWindow):
@@ -507,6 +524,20 @@ class Desk(QMainWindow):
             self.tell(f"Not saved: {exc.strerror or exc}. If the file is open in Excel, close it there first.", True)
             return False
         self.tell(f"Saved {len(rows)} row{'' if len(rows) == 1 else 's'} to {Path(path).name}.")
+        return True
+
+    def save_pdf(self, name: str, title: str, html: str, path: str | None = None) -> bool:
+        if path is None:
+            wanted = str(Path.home() / "Documents" / f"{name}.pdf")
+            path, _kind = QFileDialog.getSaveFileName(self, "Save as PDF", wanted, "PDF (*.pdf)")
+        if not path:
+            return False
+        try:
+            Path(path).write_bytes(pdf(title, html))
+        except OSError as exc:
+            self.tell(f"Not saved: {exc.strerror or exc}. If the file is open in another program, close it there first.", True)
+            return False
+        self.tell(f"Saved {Path(path).name}.")
         return True
 
     def open_link(self, link: str) -> None:

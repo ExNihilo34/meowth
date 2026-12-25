@@ -134,6 +134,8 @@ def style_sheet(scale: float = 1.0) -> str:
 
     QTableView {{ background: {c['surface']}; alternate-background-color: {c['surface']}; border: 1px solid {c['line']}; border-radius: 8px;
         gridline-color: transparent; selection-background-color: {c['hover']}; selection-color: {c['text']}; outline: 0; }}
+    QTextBrowser {{ background: {c['surface']}; border: 1px solid {c['line']}; border-radius: 8px; }}
+    QTextBrowser:focus {{ border: 2px solid {c['cyan']}; }}
     QTableView:focus {{ border: 2px solid {c['cyan']}; }}
     QTableView::item {{ padding: 0 10px; border-bottom: 1px solid {c['raised']}; }}
     QTableView::item:selected {{ background: {c['hover']}; }}

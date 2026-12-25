@@ -477,6 +477,7 @@ says whether everything is all right or what needs you:
               fall, growth by month, and all trades for Excel.
               Long history replays the plain rule since 2004.
   Reports     Money in, money out and income for the days you choose.
+              Monthly statement: one month on one page, saved as PDF.
   News        Headlines that may matter, and the Event guard.
   Money       How much of its account each bot may use, and how much of
               today's shared chat money the bots have used.

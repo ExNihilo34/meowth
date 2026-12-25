@@ -2,6 +2,12 @@
 
 Latest checkpoint first.
 
+## 2.7.0 (run 8): the monthly statement
+
+- Done: Reports > Monthly statement: one month on one page, saved as a PDF on request.
+- Fixed: a command could be deleted unread when Windows refused the first read of its file (older than 2.0.0).
+- Tested: the page closes from first value to last; practice, open and empty months; many trades; hostile symbol names.
+
 ## 2.6.0 (run 7): every page readable at every size
 
 - Done: nothing cut off on News and Activity; rows stay short enough to read on a very wide window; clearer install words.

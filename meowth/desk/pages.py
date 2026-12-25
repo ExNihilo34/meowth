@@ -8,13 +8,13 @@ from typing import Any
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
     QBoxLayout, QButtonGroup, QCheckBox, QComboBox, QDateEdit, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-    QProgressBar, QRadioButton, QScrollArea, QSlider, QVBoxLayout, QWidget,
+    QProgressBar, QRadioButton, QScrollArea, QSlider, QTextBrowser, QVBoxLayout, QWidget,
 )
 
 from .. import window as classic
 from ..util import money
-from . import history, model, record
-from .theme import SPACE
+from . import history, model, record, statement
+from .theme import INK, SPACE, font
 from .widgets import Chart, NeedRow, Table, button, card, clear, label, tone
 
 
@@ -772,7 +772,20 @@ class Reports(Page):
     lead = "What came in, what went out and what it earned, for the days you choose."
 
     def build(self) -> None:
+        self.monthly = False
         row = QHBoxLayout()
+        self.views = QButtonGroup(self)
+        for text, monthly in (("Any days", False), ("Monthly statement", True)):
+            made = button(text, lambda chosen=monthly: self.view(chosen), "range")
+            made.setCheckable(True)
+            made.setChecked(not monthly)
+            self.views.addButton(made)
+            row.addWidget(made)
+        row.addStretch(1)
+        self.box.addLayout(row)
+        self.days = QWidget()
+        row = QHBoxLayout(self.days)
+        row.setContentsMargins(0, 0, 0, 0)
         self.period = QComboBox()
         self.period.addItems(model.PERIODS)
         self.period.setAccessibleName("Period")
@@ -790,7 +803,7 @@ class Reports(Page):
         row.addWidget(self.end)
         row.addWidget(self.make)
         row.addStretch(1)
-        self.box.addLayout(row)
+        self.box.addWidget(self.days)
         self.problem = label("", "", wrap=True)
         tone(self.problem, "bad")
         self.problem.hide()
@@ -809,10 +822,72 @@ class Reports(Page):
         frame.setMaximumWidth(620)
         frame.hide()
         self.box.addWidget(frame)
-        self.box.addStretch(1)
+        self.paper = QWidget()
+        inner = QVBoxLayout(self.paper)
+        inner.setContentsMargins(0, 0, 0, 0)
+        inner.setSpacing(SPACE + 4)
+        row = QHBoxLayout()
+        self.month = QComboBox()
+        self.month.setAccessibleName("Month")
+        self.month.setMinimumWidth(170)
+        self.month.currentIndexChanged.connect(lambda _n: self._write())
+        self.save = button("Save as PDF...", self._save, "primary")
+        row.addWidget(self.month)
+        row.addWidget(self.save)
+        row.addStretch(1)
+        inner.addLayout(row)
+        self.sheet = QTextBrowser()
+        self.sheet.setAccessibleName("Monthly statement")
+        self.sheet.setOpenLinks(False)
+        self.sheet.setMaximumWidth(820)
+        self.sheet.document().setDocumentMargin(2 * SPACE)
+        self.sheet.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner.addWidget(self.sheet, 1)
+        self.paper.hide()
+        self.box.addWidget(self.paper, 1)
+        self.fill = QWidget()
+        self.box.addWidget(self.fill, 1)
         self.period.currentTextChanged.connect(self._period)
         self._period(self.period.currentText())
         self._fresh = True
+
+    def view(self, monthly: bool) -> None:
+        self.monthly = monthly
+        self.views.buttons()[int(monthly)].setChecked(True)
+        self.say_lead("One month on one page, to read or to keep." if monthly else self.lead)
+        self.days.setVisible(not monthly)
+        self.problem.hide()
+        self.result.hide()
+        self.paper.setVisible(monthly)
+        self.fill.setVisible(not monthly)
+        if monthly:
+            self.show_snapshot(self.desk.snapshot)
+        elif self.make.isEnabled():
+            self._ask()
+
+    def scale_to(self, scale: float) -> None:
+        super().scale_to(scale)
+        self.sheet.document().setDefaultFont(font("body", scale))
+
+    def _statement(self) -> statement.Statement | None:
+        month = self.month.currentData()
+        if not month or self.desk.entries is None:
+            return None
+        return statement.make(month, *self.desk.series, self.desk.entries, str((self.desk.snapshot.get("state") or {}).get("mode") or ""))
+
+    def _write(self) -> None:
+        made = self._statement()
+        self.save.setEnabled(made is not None)
+        if made is None:
+            self.sheet.setPlainText("The running Meowth is older than 2.1.0 and does not give out its books." if self.desk.snapshot.get("ok") and
+                                    self.desk.entries is None else "The first statement appears after the first daily value.")
+            return
+        self.sheet.setHtml(statement.as_html(made, INK["text"], INK["muted"], INK["accent"]))
+
+    def _save(self) -> None:
+        made = self._statement()
+        if made is not None:
+            self.desk.save_pdf(f"Meowth statement {made.month}", made.title, statement.as_html(made))
 
     def _period(self, name: str) -> None:
         pick = name == "Pick dates"
@@ -837,11 +912,15 @@ class Reports(Page):
         self.desk.ask_report(first, last)
 
     def fail(self, text: str) -> None:
+        if self.monthly:
+            return
         self.problem.setText(text)
         self.problem.show()
         self.result.hide()
 
     def answer(self, first: date, last: date, summary: dict) -> None:
+        if self.monthly:
+            return
         self.problem.hide()
         one = first == last
         self.heading.setText(model.day_words(first, True) + ("" if one else f" to {model.day_words(last, True)}"))
@@ -857,11 +936,25 @@ class Reports(Page):
 
     def showEvent(self, event: Any) -> None:  # noqa: N802
         super().showEvent(event)
-        if self._fresh and not self.result.isVisible() and self.make.isEnabled():
+        if self._fresh and not self.monthly and not self.result.isVisible() and self.make.isEnabled():
             self._ask()
 
     def show_snapshot(self, snapshot: dict) -> None:
         self.make.setEnabled(bool(snapshot.get("ok")) and "report" not in self.desk.busy)
+        equity, benchmark = self.desk.series
+        entries = self.desk.entries
+        state = snapshot.get("state") or {}
+        if not self.monthly or not self.changed("statement", (len(equity), equity[-1:], benchmark[-1:], state.get("mode"),
+                                                              None if entries is None else (len(entries), entries[-1:]))):
+            return
+        chosen, names = self.month.currentData(), statement.months(equity)
+        self.month.blockSignals(True)
+        self.month.clear()
+        for name in names:
+            self.month.addItem(statement.name_of(name), name)
+        self.month.setCurrentIndex(max(0, self.month.findData(chosen)))
+        self.month.blockSignals(False)
+        self._write()
 
 
 # ------------------------------------------------------------------------------------------- News

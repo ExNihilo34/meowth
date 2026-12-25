@@ -567,6 +567,36 @@ def test_scheduler_catch_up_and_early_close():
     assert scheduler.market_is_open(utc(2028, 7, 3, 16, 59)) and not scheduler.market_is_open(utc(2028, 7, 3, 17, 0))
 
 
+def test_a_request_windows_will_not_let_us_read_yet_is_not_thrown_away(tmp_path, monkeypatch):
+    """2.7.0: an owner's command was deleted unread when the first read of its new file was refused."""
+    home = practice_home_with_positions(tmp_path, monkeypatch)
+    runtime = build_runtime(home)
+    try:
+        loop = runner.Loop(runtime, clock=lambda: utc(2026, 11, 7, 3, 0))
+        folder = runtime.paths.requests
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{'a' * 32}.json"
+        path.write_text(json.dumps({"command": "liquidate", "symbol": "SPY", "asked": datetime.now(timezone.utc).isoformat(), "wait": 60,
+                                    "details": {}}), encoding="utf-8")
+        real, refusals = Path.read_bytes, [99]
+
+        def read_bytes(self):
+            if self == path and refusals[0]:
+                refusals[0] -= 1
+                raise PermissionError(13, "in use")
+            return real(self)
+
+        monkeypatch.setattr(Path, "read_bytes", read_bytes)
+        loop.requests(loop.clock())
+        assert path.exists() and "SPY" in runtime.ledger.positions()  # refused for longer than it waits: still there
+        refusals[0] = 1
+        loop.requests(loop.clock())  # refused once: read on the second try, in the same round
+        answer = json.loads((folder / f"{'a' * 32}.result.json").read_text(encoding="utf-8"))
+        assert answer["ok"] is True and not path.exists() and "SPY" not in runtime.ledger.positions()
+    finally:
+        runtime.close()
+
+
 def test_an_answer_counts_even_when_its_file_cannot_be_deleted(tmp_path, monkeypatch):
     """2.2.0: the order was carried out, so the asker must hear it, whatever Windows says about the file."""
     home = practice_home_with_positions(tmp_path, monkeypatch)
