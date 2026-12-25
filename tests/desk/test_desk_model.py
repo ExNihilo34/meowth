@@ -123,3 +123,37 @@ def test_window_memory_survives_damage_and_never_makes_folders(tmp_path):
     for damage in ("", "{", "[1]", '{"page": 5, "text_size": 7, "holdings_sort": ["a"]}', "\x00\x00"):
         (tmp_path / "data" / prefs.FILE_NAME).write_text(damage, encoding="utf-8")
         assert prefs.load(tmp_path) == prefs.DEFAULTS
+
+
+@pytest.mark.parametrize("info, mode, level, words", [
+    ({"source": "broker", "stale": False, "note": "Warning: no rebalance: Robinhood's price history for EFA is not complete (November 2026 is "
+      "missing). Nothing is traded until the history is whole."}, "live", "warn", "Robinhood's price history for EFA"),
+    ({"source": "bundled", "stale": True, "note": "Warning: signal prices come from the bundled file (last month October 2026) because x."},
+     "live", "warn", "Signal prices come from"),
+    ({"source": "bundled", "stale": False, "note": "Warning: signal prices come from the bundled file (last month October 2026) because x."},
+     "live", "info", "Signal prices come from"),
+    ({"source": "bundled", "stale": True, "note": "Practice prices: bundled sample. Not live."}, "practice", "info", "Practice prices"),
+])
+def test_trouble_with_the_months_prices_is_never_called_all_good(info, mode, level, words):
+    shot = {"ok": True, "state": {"mode": mode, "prices_info": info}}
+    items = model.needs(shot)
+    assert [(n.level, n.detail.startswith(words)) for n in items] == [(level, True)]
+    assert model.headline(shot, items)[0].startswith("All good") == (level == "info")
+
+
+def test_good_prices_say_nothing_and_an_offline_phone_is_told():
+    shot = {"ok": True, "state": {"mode": "live", "phone_approvals": "on", "prices_info": {
+        "source": "broker", "stale": False, "note": "Signal prices: Robinhood monthly closes through November 2026."}}}
+    assert model.needs(shot) == []
+    shot["state"]["phone_approvals"] = "offline"
+    assert [n.title for n in model.needs(shot)] == ["Approvals by phone are offline"]
+
+
+def test_an_approval_says_where_it_starts_and_ends():
+    def detail(**order):
+        return model.approvals({"pending_approvals": [{"id": "a", "order": {"side": "buy", "symbol": "AAA", "notional_usd": 10, "why": "monthly rebalance",
+                                                                            **order}}]})[0].detail
+    assert "You hold $20.00; this month's target is $30.00." in detail(current_usd=20.0, target_usd=30.0)
+    assert "You hold none yet; this month's target is $30.00." in detail(current_usd=0, target_usd=30.0)
+    assert "target is none, so all of it would go." in detail(current_usd=20.0, target_usd=0.0)
+    assert "You hold" not in detail() and "You hold" not in detail(current_usd=True, target_usd="x")

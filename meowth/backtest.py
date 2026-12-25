@@ -138,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as exc:
         print(f"Backtest failed: {exc}", file=sys.stderr)
         return 1
-    Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    Path(args.output).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"Backtest over {report['months']} months of the bundled price history:")
     print(f"  cagr            {report['cagr'] * 100:7.2f}%   (buy-and-hold SPY: {report['benchmark_cagr'] * 100:.2f}%)")
     print(f"  max_drawdown    {report['max_drawdown'] * 100:7.2f}%")

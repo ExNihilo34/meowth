@@ -95,6 +95,20 @@ def _lines(value: Any) -> list[str]:
     return [str(value)] if value else []
 
 
+def _price_needs(state: dict) -> list[Need]:
+    """2.3.0: trouble with the month-end prices the rule needs. Without them nothing is traded, so it must be seen."""
+    prices = state.get("prices_info") if isinstance(state.get("prices_info"), dict) else {}
+    note = str(prices.get("note") or "")
+    if note.startswith("Warning: "):
+        note = note.removeprefix("Warning: ").removeprefix("no rebalance: ")
+        blocked = prices.get("source") == "broker" or bool(prices.get("stale"))
+        return [Need("warn" if blocked else "info", "This month's price history is not complete" if blocked else
+                     "The rule uses the price file that came with Meowth", _sentence(note))]
+    if prices.get("stale") and state.get("mode") != "live":
+        return [Need("info", "The practice prices are old", note)]
+    return []
+
+
 def needs(snapshot: dict, expiry: datetime | None = None, now: datetime | None = None) -> list[Need]:
     """Everything that wants the owner's eye, most urgent first."""
     now = now or datetime.now(timezone.utc)
@@ -150,12 +164,26 @@ def needs(snapshot: dict, expiry: datetime | None = None, now: datetime | None =
         if signed_out and "sign-in" in notice:
             continue  # said above, with a button
         out.append(Need("info", "Note from Meowth", notice))
+    out.extend(_price_needs(state))
+    if state.get("phone_approvals") == "offline":
+        out.append(Need("warn", "Approvals by phone are offline", "Meowth cannot reach Discord right now. Decide orders on the "
+                        "Approvals page here; Meowth keeps trying to connect."))
     missing = [str(s) for s in state.get("prices_missing") or []]
     if missing:
         names = ", ".join(missing[:6]) + (f" and {len(missing) - 6} more" if len(missing) > 6 else "")
         out.append(Need("info", "Some prices are missing", f"No current price for {names}: shown at what you paid."))
     rank = {"bad": 0, "warn": 1, "info": 2}
     return sorted(out, key=lambda need: rank[need.level])
+
+
+def calls(snapshot: dict, items: list[Need]) -> set[str]:
+    """What the taskbar button may flash for, by lasting names: one entry per waiting order and per kind of trouble.
+
+    Titles are not used where a button names the kind: "runs out in 47 hours" would otherwise be news every hour.
+    """
+    state = snapshot.get("state") or {}
+    orders = {f"order {i.get('id')}" for i in state.get("pending_approvals") or [] if isinstance(i, dict)} if snapshot.get("ok") else set()
+    return orders | {n.action or n.title for n in items if n.level in ("bad", "warn") and n.action != "approvals"}
 
 
 def headline(snapshot: dict, items: list[Need]) -> tuple[str, str]:
@@ -442,6 +470,18 @@ class Waiting:
     expires: str
 
 
+def _position_words(order: dict) -> str:
+    """Where this order starts and where it leads, when Meowth said so (2.3.0 and later)."""
+    have, want = order.get("current_usd"), order.get("target_usd")
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in (have, want)):
+        return ""
+    if have <= 0.004:
+        return f"You hold none yet; this month's target is {money(want)}. "
+    if want <= 0.004:
+        return f"You hold {money(have)}; this month's target is none, so all of it would go. "
+    return f"You hold {money(have)}; this month's target is {money(want)}. "
+
+
 def approvals(state: dict, now: datetime | None = None) -> list[Waiting]:
     now = now or datetime.now(timezone.utc)
     out = []
@@ -457,8 +497,9 @@ def approvals(state: dict, now: datetime | None = None) -> list[Waiting]:
         except (TypeError, ValueError):
             expires = ""
         why = str(order.get("why") or "rebalance")
+        sums = _position_words(order)
         out.append(Waiting(str(item["id"]), f"{side.capitalize()} {rest}",
-                           f"{why[:1].upper()}{why[1:200]}. Asked {when_text(item.get('created_at'))}.",
+                           f"{why[:1].upper()}{why[1:200]}. {sums}Asked {when_text(item.get('created_at'))}.",
                            order.get("mode") == "live", side == "SELL", expires))
     return out
 

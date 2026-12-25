@@ -337,3 +337,31 @@ def test_the_plan_page_shows_the_ranking_and_finds_in_it(opened):
     assert "needs Meowth 2.2.0" in page.explained.text()
     page.answer(None, "No.", datetime.now())
     assert page.ranks.filter.rowCount() == 0
+
+
+def test_the_taskbar_calls_once_for_each_new_thing(opened, monkeypatch):
+    from meowth.desk import app as desk_app
+
+    flashes = []
+    monkeypatch.setattr(desk_app.QApplication, "alert", lambda *a: flashes.append(1))
+    desk, demo = opened(waiting=0)
+    monkeypatch.setattr(desk, "isActiveWindow", lambda: False)
+    look = lambda: desk.render_snapshot(desk.read())  # noqa: E731
+    look()
+    assert not flashes, "nothing new, nothing to flash for"
+    demo.approvals.items.update({"n1": {"id": "n1", "status": "pending", "created_at": None, "expires_at": None,
+                                            "order": {"side": "buy", "symbol": "AAA", "notional_usd": 60.0}}})
+    look()
+    look()
+    assert len(flashes) == 1
+    demo.approvals.items["n2"] = {**demo.approvals.items["n1"], "id": "n2"}
+    look()
+    assert len(flashes) == 2, "a second order is a new call"
+    demo.vanish()
+    look()
+    look()
+    assert len(flashes) == 3
+    monkeypatch.setattr(desk, "isActiveWindow", lambda: True)
+    desk.called = set()
+    look()
+    assert len(flashes) == 3, "no flashing at someone who is looking"

@@ -58,6 +58,7 @@ class Desk(QMainWindow):
         self.busy: set[str] = set()
         self.snapshot: dict = {"ok": False, "reason": "Connecting to Meowth...", "needs": []}
         self.series: tuple[list, list] = ([], [])
+        self.called: set[str] | None = None  # what the taskbar has already flashed for
         self.entries: list | None = None  # None: not read, or the running Meowth is too old to give them
         self.last_good: dict | None = None
         self.starting = 0.0
@@ -271,6 +272,10 @@ class Desk(QMainWindow):
         if not shot.get("ok") and starting:
             shot["needs"] = [model.Need("info", "Meowth is starting", "Its own window opens; this one connects in a few seconds.")]
         self.snapshot = shot
+        calls = model.calls(shot, shot["needs"])
+        if self.called is not None and calls - self.called and not self.isActiveWindow():
+            QApplication.alert(self)  # the taskbar button flashes until the owner looks; no sound, no pop-up
+        self.called = calls
         text, name = model.mode_pill(shot)
         self.pill.say("Starting" if starting and not shot.get("ok") else text, name)
         count = len((shot.get("state") or {}).get("pending_approvals") or []) if shot.get("ok") else 0

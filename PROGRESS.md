@@ -2,6 +2,11 @@
 
 Latest checkpoint first.
 
+## 2.3.0 (run 4): nothing important stays quiet
+
+- Done: price-history and phone trouble in the "needs you" list, fuller approvals, taskbar call for new things.
+- Tested: the window against the real engine from plan to approval to holding; pause and halt; settings file untouched.
+
 ## 2.2.0 (run 3): the ranking in words
 
 - Done: `meowth/ranking.py`, a Ranking view on the Plan page with search and CSV.

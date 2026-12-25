@@ -1757,6 +1757,9 @@ class Engine:
                         "notional_usd": round(notional, 2), "quantity": order.get("quantity"),
                         "price": order.get("price"), "why": "monthly rebalance",
                         "mode": "live" if live else "practice",
+                        # 2.3.0: what the owner needs to judge it. Shown only; no rule reads these two.
+                        "current_usd": round(float(order.get("current_usd") or 0.0), 2),
+                        "target_usd": round(float(order.get("target_usd") or 0.0), 2),
                     }
                     approval_id = self.approvals.request(request, now=moment.isoformat())  # asked at the engine's clock
                     self.ledger.log(
