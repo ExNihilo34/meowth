@@ -93,3 +93,70 @@ YEAR_COLUMNS = ("Year", "Rule", "S&P 500", "Difference")
 def year_rows(done: Long) -> list[tuple[model.Cell, ...]]:
     return [((f"{year}" + ("" if whole else " (part)"), year), (record.percent(rule), rule), (record.percent(market), market),
              (f"{(rule - market) * 100:+.1f} points", rule - market)) for year, rule, market, whole in years(done)]
+
+
+# ------------------------------------------------------------------------------------------- other settings
+
+FUNDS, AVERAGES = (1, 2, 3, 4, 5), (6, 8, 10, 12)
+OTHER_COLUMNS = ("Funds held", "Average over", "Growth a year", "Worst fall", "Earlier half", "Later half")
+
+
+@dataclass(frozen=True)
+class Other:
+    """The same rule with other settings. `early`, `late`: growth a year minus that of the S&P 500 in each half."""
+
+    funds: int
+    months: int
+    per_year: float
+    fall: float
+    early: float
+    late: float
+
+
+@dataclass(frozen=True)
+class Others:
+    rows: tuple[Other, ...]
+    market: float
+    market_fall: float
+    middle: date
+
+
+@lru_cache(maxsize=1)
+def others() -> Others:
+    """All of them, a few seconds of work: call it on a worker thread."""
+    rows, market, fall, middle = [], 0.0, 0.0, date.min
+    for funds in FUNDS:
+        for months in AVERAGES:
+            path: list[tuple[str, float, float]] = []
+            report = run_backtest(top_n=funds, sma_months=months, path=path)
+            half, end = len(path) // 2, len(path) - 1
+
+            def ahead(first: int, last: int) -> float:
+                mine, theirs = (path[last][k] / path[first][k] for k in (1, 2))
+                return mine ** (12 / (last - first)) - theirs ** (12 / (last - first))
+
+            rows.append(Other(funds, months, report["cagr"], report["max_drawdown"], ahead(0, half), ahead(half, end)))
+            market, middle = report["benchmark_cagr"], date.fromisoformat(path[half][0])
+            fall = record.worst_drop([(date.fromisoformat(day), value - 1) for day, _rule, value in path])[0]
+    return Others(tuple(rows), market, fall, middle)
+
+
+def other_rows(found: Others) -> list[tuple[model.Cell, ...]]:
+    return [((f"{row.funds}" + ("  (drawn above)" if (row.funds, row.months) == (3, 10) else ""), row.funds),
+             (f"{row.months} months", row.months), (record.percent(row.per_year), row.per_year), (record.percent(row.fall), row.fall),
+             (f"{row.early * 100:+.1f} points", row.early), (f"{row.late * 100:+.1f} points", row.late)) for row in found.rows]
+
+
+def other_words(found: Others) -> str:
+    """What the table shows, counted, not remembered."""
+    def side(values: list[float]) -> str:
+        won = sum(1 for value in values if value > 0)
+        return "all of them were ahead" if won == len(values) else "all of them were behind" if won == 0 else f"{won} of {len(values)} were ahead"
+
+    grew, falls = [row.per_year for row in found.rows], [row.fall for row in found.rows]
+    turn = f"{found.middle:%B %Y}"
+    return (f"The same rule with {len(found.rows)} different settings grew {record.percent(min(grew))} to {record.percent(max(grew))} a year "
+            f"(S&P 500 {record.percent(found.market)}), with worst falls of {record.percent(max(falls))} to {record.percent(min(falls))} "
+            f"(S&P 500 {record.percent(found.market_fall)}). Until {turn}, next to the S&P 500, {side([row.early for row in found.rows])}; "
+            f"since then, {side([row.late for row in found.rows])}. The last two columns give the gap a year in each half. Do not pick the "
+            "best line: small differences here are luck, and a rule that looks best in the past is rarely the best afterwards.")

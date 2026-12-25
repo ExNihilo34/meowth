@@ -477,6 +477,7 @@ says whether everything is all right or what needs you:
   Performance Growth next to the S&P 500 with deposits left out, the worst
               fall, growth by month, and all trades for Excel.
               Long history replays the plain rule since 2004.
+              It also shows whether other settings would have done better.
   Reports     Money in, money out and income for the days you choose.
               Statements: a month or a year on one page, saved as PDF.
   News        Headlines that may matter, and the Event guard.

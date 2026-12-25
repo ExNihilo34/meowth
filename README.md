@@ -41,7 +41,7 @@ Meowth uses two folders side by side:
 
 ```
 C:\AI Agent\Meowth\           <- the HOME folder: your settings and data
-    CURRENT                      one line: the name of the code folder, e.g. Meowth_v2.12.0
+    CURRENT                      one line: the name of the code folder, e.g. Meowth_v2.13.0
     config.toml  .env            your settings (Meowth reads them, never changes them)
     start_meowth.bat  restart_meowth.bat  open_dashboard.bat
     data\  logs\  backups\  proposals\  health.json

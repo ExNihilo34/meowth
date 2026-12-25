@@ -267,6 +267,16 @@ def shots(out: Path, width: int = 1180, height: int = 760, percent: int = 100) -
                     desk.pages[page].view(True, 0.25)
                     qt.processEvents()
                     desk.grab().save(str(out / f"{tag}_{case}_PerformanceLong.png"))
+                    end = datetime.now() + timedelta(seconds=60)
+                    while not desk.pages[page].others.source.rows and datetime.now() < end:
+                        qt.processEvents()
+                    area = desk.pages[page].others.parentWidget()
+                    while area is not None and not hasattr(area, "ensureWidgetVisible"):
+                        area = area.parentWidget()
+                    qt.processEvents()
+                    area.verticalScrollBar().setValue(area.verticalScrollBar().maximum())
+                    qt.processEvents()
+                    desk.grab().save(str(out / f"{tag}_{case}_PerformanceOthers.png"))
                     desk.pages[page].view(False)
                 if page == "Reports" and case == "normal":
                     desk.pages[page].view(True)

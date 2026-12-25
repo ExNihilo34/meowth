@@ -2,6 +2,12 @@
 
 Latest checkpoint first.
 
+## 2.13.0 (run 14): the rule with other settings
+
+- Done: Performance > Long history replays the rule with 20 settings on a worker thread, split into an earlier and a later half.
+- Found: until June 2015 all 20 were ahead of the S&P 500; since then all 20 were behind, with smaller worst falls. The rule was not changed.
+- Tested: the figures are real replays; the words count the rows; a failure leaves the rest of the page.
+
 ## 2.12.0 (run 13): the yearly statement
 
 - Done: Reports > Statements offers months and whole years (`statement.periods`, `make("2026", ...)`).
